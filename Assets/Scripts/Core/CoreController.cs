@@ -1,5 +1,6 @@
 using UnityEngine;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 
 namespace Core
 {
@@ -95,43 +96,31 @@ namespace Core
                     }
                 }
                 
-                //Добавление модулей нуждающихся в удалении после инициализации.
-                while (_modulesToAddAfterInitialization.Count > 0)
+                //Добавление/удаление модулей нужнающихся в этом после инициализации.
+                while (_moduleOperations.TryDequeue(out var operation))
                 {
-                    var modulesLocal = _modulesToAddAfterInitialization;
-                    _modulesToAddAfterInitialization = new List<CoreModule>();
-                    foreach (var module in modulesLocal)
+                    var module = operation.Module;
+                    if (!module) continue;
+                    if (operation.IsAdd)
                     {
-                        if (!module) continue;
+                        if (coreModules.Contains(module)) continue;
                         coreModules.Add(module);
-                        if (!TryInitializeCoreModule(module))
+                        if (TryInitializeCoreModule(module))
                         {
                             Debug.LogWarning($"Не удалось инициализировать модуль {module}");
                             TryDeinitializeCoreModule(module);
                             coreModules.Remove(module);
                         }
                     }
-                }
-                _modulesToAddAfterInitialization.Clear();
-                
-                //Удаление модулей нуждающихся в удалении после инициализации.
-                while (_modulesToRemoveAfterInitialization.Count > 0)
-                {
-                    var modulesLocal = _modulesToRemoveAfterInitialization;
-                    _modulesToRemoveAfterInitialization = new List<CoreModule>();
-                    foreach (var module in modulesLocal)
+                    else
                     {
-                        if (!module) continue;
-
-                        coreModules.Remove(module);
+                        if (!coreModules.Remove(module)) continue;
                         if (_initializedCoreModules.Remove(module))
                         {
                             TryDeinitializeCoreModule(module);
                         }
                     }
                 }
-
-                _modulesToRemoveAfterInitialization.Clear();
                 coreModules.RemoveAll(modulesToRemove.Contains);
                 _initializedCoreModules.RemoveAll(initializedModulesToRemove.Contains);
             }
@@ -181,53 +170,55 @@ namespace Core
 
         #region Public Modueles API
 
-        private List<CoreModule> _modulesToAddAfterInitialization = new List<CoreModule>();
+        private readonly Queue<(bool IsAdd, CoreModule Module)> _moduleOperations = new(); // Remove - false, Add - true
 
         public void AddCoreModule(CoreModule module)
         {
-            if(!module || coreModules.Contains(module))
+            if (!module)
             {
                 Debug.LogWarning
-                    ($"{module} не может быть добавлен, тк имеет значение null или уже существует");
+                    ($"{module} не может быть добавлен, так как имеет значение null");
+                return;
+            }
+
+            if (_isInitializing)
+            {
+                _moduleOperations.Enqueue((true, module));
                 return;
             }
             
-            if (_isInitializing)
+            if(coreModules.Contains(module))
             {
-                if (!_modulesToAddAfterInitialization.Contains(module))
-                {
-                    _modulesToAddAfterInitialization.Add(module);
-                    Debug.Log
-                    ($"{module} не может быть добавлен сейчас, " +
-                     $"так как происходит иницализация модулей. Модуль будет добавлен после инициализации.");
-                }
+                Debug.LogWarning
+                    ($"{module} не может быть добавлен, так как уже существует");
                 return;
             }
+
+            coreModules.Add(module);
             InitializeCoreModules();
         }
 
-        private List<CoreModule> _modulesToRemoveAfterInitialization = new List<CoreModule>();
-
         public bool RemoveCoreModule(CoreModule module)
         {
-            if (!module || !coreModules.Contains(module))
+            if (!module)
             {
                 Debug.LogWarning
-                    ($"{module} не может быть удалён, так как не найден в списке coreModules или имеет значение null");
+                    ($"{module} не может быть удалён, так имеет значение null");
                 return false;
             }
 
             if (_isInitializing)
             {
-                if (!_modulesToRemoveAfterInitialization.Contains(module))
-                {
-                    _modulesToRemoveAfterInitialization.Add(module);
-                    Debug.Log
-                    ($"{module} не может быть удалён сейчас, " +
-                     $"так как происходит иницализация модулей. Модуль будет удалён после инициализации.");
-                }
+                _moduleOperations.Enqueue((false, module));
 
                 return true;
+            }
+            
+            if(!coreModules.Contains(module))
+            {
+                Debug.LogWarning
+                    ($"{module} не может быть удалён, так как не найден в списке coreModules");
+                return false;
             }
 
             coreModules.Remove(module);
