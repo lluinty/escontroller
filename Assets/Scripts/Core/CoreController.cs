@@ -46,10 +46,12 @@ namespace Core
             {
                 return;
             }
-
+            
             try
             {
                 _isInitializing = true;
+                
+                var processedModules = new HashSet<CoreModule>();
                 var modulesToRemove = new List<CoreModule>();
                 var initializedModulesToRemove = new List<CoreModule>();
 
@@ -58,6 +60,13 @@ namespace Core
                 {
                     if (module != null)
                     {
+                        if (!processedModules.Add(module))
+                        {
+                            Debug.LogWarning
+                                ($"Обнаружена повторная ссылка на модуль {module}, удалите её самостоятельно");
+                            continue;
+                        }
+                        
                         if (!_initializedCoreModules.Contains(module))
                         {
                             if (!TryInitializeCoreModule(module))
@@ -105,7 +114,7 @@ namespace Core
                     {
                         if (coreModules.Contains(module)) continue;
                         coreModules.Add(module);
-                        if (TryInitializeCoreModule(module))
+                        if (!TryInitializeCoreModule(module))
                         {
                             Debug.LogWarning($"Не удалось инициализировать модуль {module}");
                             TryDeinitializeCoreModule(module);
@@ -181,19 +190,18 @@ namespace Core
                 return;
             }
 
+            if (coreModules.Contains(module) || _moduleOperations.Contains((true, module)))
+            {
+                Debug.LogWarning($"Не может быть добавлен тк уже существует или ожидает инициализации.");
+                return;
+            }
+
             if (_isInitializing)
             {
                 _moduleOperations.Enqueue((true, module));
                 return;
             }
             
-            if(coreModules.Contains(module))
-            {
-                Debug.LogWarning
-                    ($"{module} не может быть добавлен, так как уже существует");
-                return;
-            }
-
             coreModules.Add(module);
             InitializeCoreModules();
         }
