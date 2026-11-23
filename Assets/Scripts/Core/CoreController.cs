@@ -35,6 +35,26 @@ namespace Core
             }
         }
 
+        private void OnValidate()
+        {
+            // Метод OnValidate не гарантирует, что невалидные модули будут автоматически отсеяны.
+            // Данный метод выводит только предупреждения о невалидных модулях.
+            var processedModules = new HashSet<CoreModule>();
+            foreach (var module in coreModules)
+            {
+                if (!module)
+                {
+                    Debug.LogWarning($"Модуль {module} является невалидным, пожалуйста удалите его самостоятельно.");
+                }
+                
+                if(!processedModules.Add(module))
+                {
+                    Debug.LogWarning($"Найден повторяющийся модуль {module}");
+                    return;
+                }
+            }
+        }
+
         #endregion
 
 
@@ -46,11 +66,11 @@ namespace Core
             {
                 return;
             }
-            
+
             try
             {
                 _isInitializing = true;
-                
+
                 var processedModules = new HashSet<CoreModule>();
                 var modulesToRemove = new List<CoreModule>();
                 var initializedModulesToRemove = new List<CoreModule>();
@@ -66,7 +86,7 @@ namespace Core
                                 ($"Обнаружена повторная ссылка на модуль {module}, удалите её самостоятельно");
                             continue;
                         }
-                        
+
                         if (!_initializedCoreModules.Contains(module))
                         {
                             if (!TryInitializeCoreModule(module))
@@ -83,7 +103,7 @@ namespace Core
                     }
                 }
 
-                //Деинициализация и удаление уже неиспользуемых модулей. 
+                //Деинициализация и удаление уже неиспользуемых модулей.
                 foreach (var module in _initializedCoreModules)
                 {
                     if (module != null)
@@ -104,7 +124,7 @@ namespace Core
                         initializedModulesToRemove.Add(module);
                     }
                 }
-                
+
                 //Добавление/удаление модулей нужнающихся в этом после инициализации.
                 while (_moduleOperations.TryDequeue(out var operation))
                 {
@@ -114,22 +134,24 @@ namespace Core
                     {
                         if (coreModules.Contains(module)) continue;
                         coreModules.Add(module);
-                        if (!TryInitializeCoreModule(module))
+                        if (TryInitializeCoreModule(module))
                         {
-                            Debug.LogWarning($"Не удалось инициализировать модуль {module}");
-                            TryDeinitializeCoreModule(module);
-                            coreModules.Remove(module);
+                            return;
                         }
+
+                        Debug.LogWarning($"Не удалось инициализировать модуль {module}");
+                        TryDeinitializeCoreModule(module);
+                        coreModules.Remove(module);
                     }
                     else
                     {
                         if (!coreModules.Remove(module)) continue;
-                        if (_initializedCoreModules.Remove(module))
-                        {
-                            TryDeinitializeCoreModule(module);
-                        }
+                        if (!_initializedCoreModules.Remove(module)) return;
+
+                        TryDeinitializeCoreModule(module);
                     }
                 }
+
                 coreModules.RemoveAll(modulesToRemove.Contains);
                 _initializedCoreModules.RemoveAll(initializedModulesToRemove.Contains);
             }
@@ -201,7 +223,7 @@ namespace Core
                 _moduleOperations.Enqueue((true, module));
                 return;
             }
-            
+
             coreModules.Add(module);
             InitializeCoreModules();
         }
@@ -221,8 +243,8 @@ namespace Core
 
                 return true;
             }
-            
-            if(!coreModules.Contains(module))
+
+            if (!coreModules.Contains(module))
             {
                 Debug.LogWarning
                     ($"{module} не может быть удалён, так как не найден в списке coreModules");
