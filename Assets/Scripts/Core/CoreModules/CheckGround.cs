@@ -68,8 +68,7 @@ namespace Core.CoreModules
                 Debug.LogError($"{this} cannot initialize because CoreRigidbody is missing.", this);
                 return false;
             }
-
-            // Assign state only after every initialization check has passed.
+            
             _coreController = core;
             _rigidbody = coreRigidbody;
             _isInitialized = true;

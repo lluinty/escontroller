@@ -42,8 +42,6 @@ namespace Core
         {
             if (_isBlockedByCore || !CanBeActivatedByCore())
             {
-                // Behaviour.enabled is controlled by Unity and cannot be intercepted.
-                // Reject enabling while the owning CoreController is suspended or being destroyed.
                 enabled = false;
                 return;
             }
@@ -63,9 +61,7 @@ namespace Core
                 _coreController.NotifyModuleDestroyed(this);
                 return;
             }
-
-            // A detached module normally has no initialized lifecycle left, but keep
-            // the destruction callback safe even if an unusual cleanup path remains.
+            
             try
             {
                 TryDeinitializeOnce();
@@ -104,8 +100,6 @@ namespace Core
             }
             catch (Exception exception)
             {
-                // A failed Initialize does not constitute an initialized lifecycle.
-                // The module must roll back any partial resources inside Initialize.
                 Debug.LogException(exception, this);
             }
             finally
@@ -136,8 +130,7 @@ namespace Core
         {
             if (!_isInitialized || _isDeinitializing)
                 return;
-
-            // Change state before invoking user code so reentrant cleanup is harmless.
+            
             _isInitialized = false;
             _isDeinitializing = true;
 
@@ -165,10 +158,7 @@ namespace Core
             if (isBlocked)
             {
                 TryDeactivateModuleHooks();
-
-                // A lifecycle hook can re-enable the controller re-entrantly. In that
-                // case ResumeModules may already have removed this block; do not apply
-                // the stale suspension after the callback returns.
+                
                 if (this && _isBlockedByCore && !CanBeActivatedByCore() && enabled)
                     enabled = false;
             }
