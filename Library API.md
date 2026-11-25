@@ -1,29 +1,38 @@
 # Library API
 
-Справочник публичного API библиотеки `escontroller`. Документ сверён с исходным кодом ветки `main` на коммите [`64a6589`](https://github.com/lluinty/escontroller-dev/commit/64a6589363e6de6fe545bb61c33dc21e3e7dd617) от 12 ноября 2026 года.
+Справочник публичного API библиотеки `escontroller`. Документация сверена с исходным кодом ветки `main` на коммите [`735d646`](https://github.com/lluinty/escontroller-dev/commit/735d6460d855e13f8c4a0d836dc1f785f592e061) от 25 ноября 2026 года.
 
-> API находится в активной разработке. При расхождении документации и реализации источником истины для фактических сигнатур и поведения являются исходники.
+> Проект находится в pre-alpha; API может изменяться. При расхождении документации с реализацией фактическим источником истины являются исходники.
 
 ## Содержание
 
-- [Core](#core)
-  - [CoreController](#corecontroller)
-  - [ICoreModule](#icoremodule)
-  - [CoreModule](#coremodule)
-  - [ActionId](#actionid)
-  - [MovementActions](#movementactions)
-- [CoreModules](#coremodules)
-  - [CheckGround](#checkground)
-  - [ActionsController](#actionscontroller)
-  - [ActionsPermissionsController](#actionspermissionscontroller)
+- [Архитектура](#архитектура)
+- [Core](#core): [CoreController](#corecontroller), [ICoreModule](#icoremodule), [CoreModule](#coremodule), [ActionId](#actionid), [MovementActions](#movementactions)
+- [CoreModules](#coremodules): [CheckGround](#checkground), [ActionsController](#actionscontroller), [ActionsPermissionsController](#actionspermissionscontroller)
 - [GameModules](#gamemodules)
 - [Общие замечания](#общие-замечания)
 
----
+## Архитектура
+
+```text
+Core
+├── CoreController
+├── CoreModule / ICoreModule
+├── ActionId
+└── MovementActions
+
+CoreModules
+├── CheckGround
+├── ActionsController
+└── ActionsPermissionsController
+
+GameModules
+└── Пока не реализованы
+```
+
+**Core** предоставляет инфраструктуру и общие контракты. **CoreModules** — подключаемые общие сервисы, наследующиеся от `CoreModule`. **GameModules** предназначены для конкретных игровых систем; на проверенном коммите соответствующие классы отсутствуют. Игровые модули могут использовать Core и CoreModules, но ядро не должно зависеть от конкретной игровой логики.
 
 ## Core
-
-Фундаментальные типы библиотеки. `Core` предоставляет общий компонент персонажа, контракт и базовый класс подключаемых модулей, а также общий тип идентификатора действия.
 
 ### CoreController
 
@@ -99,7 +108,7 @@ foreach (CoreModule module in core.InitializedCoreModules)
 
 ##### `AddCoreModule(CoreModule module)`
 
-**Сигнатура:**
+##### `AddCoreModule(CoreModule module)`
 
 ```csharp
 public bool AddCoreModule(CoreModule module)
@@ -141,8 +150,6 @@ if (accepted)
 
 ##### `RemoveCoreModule(CoreModule module)`
 
-**Сигнатура:**
-
 ```csharp
 public bool RemoveCoreModule(CoreModule module)
 ```
@@ -162,7 +169,7 @@ if (!core.RemoveCoreModule(checkGround))
 
 Вызов разрешён только в состоянии `Running`. Метод не уничтожает Unity-компонент и не вызывает `Destroy()`. Успешно инициализированный модуль при обработке запроса проходит `Deinitialize()`.
 
-#### Обработка ошибок и реентерабельность
+#### Поведение и ограничения
 
 - Запросы Add/Remove, поступающие во время синхронизации, помещаются в типизированную FIFO-очередь. Обработка не прерывается после первой операции.
 - Если контроллер перешёл в `Suspended` до обработки отложенного публичного запроса, этот запрос отменяется. Внутреннее уведомление об уничтожении обрабатывается и в приостановленном состоянии.
@@ -189,7 +196,11 @@ if (!core.RemoveCoreModule(checkGround))
 **Сигнатура:**
 
 ```csharp
-bool Initialize(CoreController core);
+public interface ICoreModule
+{
+    bool Initialize(CoreController core);
+    void Deinitialize();
+}
 ```
 
 Получает ссылку на ядро и подготавливает модуль к работе. Должен возвращать `true` только после полного успеха.
@@ -221,7 +232,7 @@ public override void Deinitialize()
 
 Для подключения через `CoreController` недостаточно только реализовать интерфейс: компонент должен наследоваться от `CoreModule`, так как именно этот тип хранится в коллекциях контроллера.
 
-**Tags:** `#core #module-contract #initialization`
+**Tags:** `#core #module-contract`
 
 
 ### CoreModule
@@ -286,6 +297,8 @@ public sealed class ExampleModule : CoreModule
     {
         // Приостановить логику, не очищая ресурсы всего цикла.
     }
+
+    public override void Deinitialize() => _core = null;
 }
 ```
 
@@ -294,492 +307,167 @@ public sealed class ExampleModule : CoreModule
 
 ### ActionId
 
-`ActionId` — типизированный идентификатор действия. Используется в модулях регистрации действий и управления разрешениями вместо строковых ключей.
+Типизированный идентификатор действия.
 
 **Исходный файл:** [`Assets/Scripts/Core/ActionId.cs`](Assets/Scripts/Core/ActionId.cs)  
 **Namespace:** `Core`  
 **Тип:** `public readonly struct ActionId : IEquatable<ActionId>`
 
-#### Public API
+#### Конструктор `ActionId(string value)`
 
-##### `ActionId(string value)`
-
-**Сигнатура:**
+Создаёт идентификатор. Выбрасывает `ArgumentException`, если `value` равен null или пустой строке. Строка из пробелов допускается.
 
 ```csharp
-public ActionId(string value)
+var interact = new ActionId("Interaction.Use");
 ```
 
-Создаёт идентификатор действия из строки.
+#### `Value`
 
-| Параметр | Тип | Описание и ограничения |
-|---|---|---|
-| `value` | `string` | Не может быть `null` или пустой строкой. |
+**Тип:** `string`; только чтение. Исходное строковое значение.
 
-**Возвращает:** новый `ActionId`.
+#### `IsValid`
 
-**Примеры:**
-
-```csharp
-var interactAction = new ActionId("Interaction.Use");
-```
-
-```csharp
-private static readonly ActionId OpenInventory =
-    new ActionId("Inventory.Open");
-```
-
-**Исключения:** `ArgumentException`, если `value` равен `null` или пустой строке.
-
-Строки, состоящие только из пробелов, конструктор принимает.
-
-##### `Value`
-
-**Тип:** `string`  
-**Доступ:** только чтение.
-
-Исходное строковое значение идентификатора.
-
-```csharp
-var action = new ActionId("Inventory.Open");
-Debug.Log(action.Value);
-```
-
-##### `IsValid`
-
-**Тип:** `bool`  
-**Доступ:** только чтение.
-
-Возвращает `true`, если `Value` не равен `null` и не является пустой строкой. Строки из одних пробелов считаются валидными.
+**Тип:** `bool`; только чтение. Возвращает `false`, если Value равен null или пустой строке. Для `default(ActionId)` возвращает `false`; строка из пробелов считается валидной.
 
 ```csharp
 ActionId uninitialized = default;
-bool isValid = uninitialized.IsValid; // false
+bool valid = uninitialized.IsValid; // false
 ```
 
-Поскольку `ActionId` является структурой, значение `default(ActionId)` возможно, несмотря на проверки в конструкторе. Перед передачей идентификатора в API регистрации или блокировки действий проверяйте `IsValid`.
+#### Сравнение
 
-##### `Equals(ActionId other)`
+- `Equals(ActionId other)` и `Equals(object obj)` сравнивают строковое значение.
+- `GetHashCode()` возвращает хеш-код Value.
+- `==` и `!=` сравнивают Value.
 
-**Сигнатура:** `public bool Equals(ActionId other)`
-
-Сравнивает два идентификатора по строковому значению `Value`.
-
-```csharp
-var first = new ActionId("Movement.Jump");
-var second = new ActionId("Movement.Jump");
-bool equal = first.Equals(second); // true
-```
-
-##### `Equals(object obj)`
-
-**Сигнатура:** `public override bool Equals(object obj)`
-
-Возвращает `true`, если объект является `ActionId` с тем же значением. Для объекта другого типа возвращает `false`.
-
-##### `GetHashCode()`
-
-**Сигнатура:** `public override int GetHashCode()`
-
-Возвращает хеш-код строкового значения `Value`. Согласован с `Equals()` и позволяет использовать `ActionId` в `Dictionary` и `HashSet`.
-
-##### Операторы `==` и `!=`
-
-**Сигнатуры:**
-
-```csharp
-public static bool operator ==(ActionId left, ActionId right);
-public static bool operator !=(ActionId left, ActionId right);
-```
-
-Сравнивают идентификаторы по `Value` и согласованы с `Equals()`.
-
-**Общие примечания:** сравнение строк регистрозависимое. `Movement.Move` и `movement.move` являются разными идентификаторами.
+Сравнение регистрозависимое: `Movement.Jump` и `movement.jump` — разные идентификаторы.
 
 **Tags:** `#core #identifier #actions`
 
 ### MovementActions
 
-`MovementActions` — статический каталог встроенных идентификаторов действий перемещения.
+Статический каталог стандартных идентификаторов перемещения.
 
 **Исходный файл:** [`Assets/Scripts/Core/ActionContracts.cs`](Assets/Scripts/Core/ActionContracts.cs)  
 **Namespace:** `Core`  
 **Тип:** `public static class MovementActions`
 
-Все поля имеют тип `ActionId` и объявлены как `public static readonly`.
-
-| Поле | Значение `ActionId.Value` | Назначение |
+| Поле | Значение | Назначение |
 |---|---|---|
-| `Move` | `Movement.Move` | Перемещение. |
-| `Run` | `Movement.Run` | Бег. |
-| `Jump` | `Movement.Jump` | Прыжок. |
+| `Move` | `Movement.Move` | Перемещение |
+| `Run` | `Movement.Run` | Бег |
+| `Jump` | `Movement.Jump` | Прыжок |
 
-**Примеры:**
+Все поля — `public static readonly ActionId`. Каталог задаёт только идентификаторы и не реализует сами действия.
 
 ```csharp
 permissions.BlockAction(MovementActions.Run, "Stamina");
+actions.AddAction(MovementActions.Jump, "PlayerMovement");
 ```
 
-```csharp
-actionsController.AddAction(MovementActions.Jump, "PlayerMovement");
-```
-
-Каталог содержит только идентификаторы. Он не реализует перемещение, бег или прыжок и не задаёт игровую логику этих действий.
-
-**Tags:** `#core #action-catalog #movement`
-
----
+**Tags:** `#core #action-catalog`
 
 ## CoreModules
 
-Общие подключаемые компоненты, наследующиеся от `CoreModule` и предоставляющие функциональность, которую могут использовать разные игровые системы.
+Все перечисленные компоненты наследуются от `CoreModule`.
 
 ### CheckGround
 
-`CheckGround` — модуль проверки пересечения сферы с объектами выбранных слоёв.
+Проверяет пересечение сферы с объектами выбранных слоёв и публикует результат в `IsGrounded`.
 
 **Исходный файл:** [`Assets/Scripts/Core/CoreModules/CheckGround.cs`](Assets/Scripts/Core/CoreModules/CheckGround.cs)  
 **Namespace:** `Core.CoreModules`  
-**Тип:** `public class CheckGround : CoreModule`  
-**Зависимости:** `CoreController`, доступный через него `Rigidbody` и ненулевая `groundCheckMask`.
+**Тип:** `public class CheckGround : CoreModule`
 
-#### Назначение и работа
+#### Настройки Inspector
 
-Компонент выполняет физическую проверку через `Physics.CheckSphere()` в `FixedUpdate()` и предоставляет результат в свойстве `IsGrounded`.
+| Поле | Тип | Назначение |
+|---|---|---|
+| `groundCheckRadius` | `float` | Радиус сферы |
+| `groundCheckVerticalOffset` | `float` | Дополнительное вертикальное смещение центра сферы |
+| `groundCheckMask` | `LayerMask` | Маска проверяемых слоёв; нулевая маска не допускается |
 
-Центр сферы вычисляется относительно позиции Rigidbody:
+Эти поля приватные и сериализованные: они доступны в Inspector, но не являются публичными членами C# API.
+
+#### Работа
+
+В каждом `FixedUpdate()`, пока модуль инициализирован, выполняется `Physics.CheckSphere()`. Центр сферы:
 
 ```csharp
 _rigidbody.position +
     Vector3.up * (groundCheckRadius + groundCheckVerticalOffset)
 ```
 
-Триггеры игнорируются через `QueryTriggerInteraction.Ignore`.
-
-#### Настройки Inspector
-
-| Поле | Назначение |
-|---|---|
-| `groundCheckRadius` | Радиус сферы проверки. |
-| `groundCheckVerticalOffset` | Дополнительное вертикальное смещение центра сферы. |
-| `groundCheckMask` | Маска слоёв, с которыми выполняется проверка. |
-
-Поля сериализованы, но не входят в публичный API: они доступны для настройки через Inspector.
+Триггеры игнорируются (`QueryTriggerInteraction.Ignore`). Если Rigidbody после инициализации потерян, модуль логирует ошибку и запрашивает удаление у CoreController.
 
 #### Public API
 
-##### `IsGrounded`
+- `bool IsGrounded { get; private set; }` — результат последней проверки; до первого FixedUpdate после инициализации значение по умолчанию `false`.
+- `Initialize(CoreController core)` — проверяет ненулевую маску, CoreController и его Rigidbody; возвращает `false`, если обязательная зависимость отсутствует.
+- `Deinitialize()` — очищает ссылки на Rigidbody и CoreController и сбрасывает внутренний флаг инициализации.
 
-**Тип:** `bool`  
-**Доступ:** публичное чтение, приватная запись.
-
-Результат последней проверки. `true` означает, что сфера пересекается с объектом из `groundCheckMask`; `false` — что пересечения нет.
-
-```csharp
-if (checkGround.IsGrounded)
-{
-    Debug.Log("Character is grounded");
-}
-```
-
-##### `Initialize(CoreController core)`
-
-**Сигнатура:** `public override bool Initialize(CoreController core)`
-
-Проверяет маску слоёв и ссылку на ядро, получает `core.CoreRigidbody` и включает обновление проверки.
-
-Возвращает `true`, если все обязательные зависимости доступны. При отсутствии маски, ядра или Rigidbody возвращает `false`.
-
-В штатном сценарии метод вызывается `CoreController`, когда модуль добавляется через `AddCoreModule()`.
-
-##### `Deinitialize()`
-
-**Сигнатура:** `public override void Deinitialize()`
-
-Сбрасывает ссылки на `CoreController` и `Rigidbody`, а также флаг инициализации.
-
-Метод не уничтожает компонент и не меняет настройки Inspector.
-
-#### Примечания по жизненному циклу
-
-- Если после инициализации модуль теряет ссылку на Rigidbody, он выводит ошибку и вызывает `RemoveCoreModule(this)`.
-- В `OnDestroy()` модуль пытается удалить себя из `CoreController`.
-- Текущий `OnDestroy()` обращается к `_coreController` без предварительной проверки на `null`. Поэтому уничтожение экземпляра, который ещё не был успешно инициализирован и не получил ссылку на ядро, может привести к `NullReferenceException`. Это ограничение текущей реализации, а не гарантия безопасного автоматического отключения.
+Методы жизненного цикла обычно вызывает ядро, а не пользовательский код напрямую.
 
 **Tags:** `#core-modules #ground-check #physics`
 
 ### ActionsController
 
-`ActionsController` — модуль Action Registry. Он хранит действия, зарегистрированные одним или несколькими авторами.
+Реестр зарегистрированных действий и их авторов. Одно действие может иметь несколько авторов; запись действия удаляется после удаления последнего автора.
 
 **Исходный файл:** [`Assets/Scripts/Core/CoreModules/ActionsController.cs`](Assets/Scripts/Core/CoreModules/ActionsController.cs)  
 **Namespace:** `Core.CoreModules`  
 **Тип:** `public class ActionsController : CoreModule`
 
-#### Назначение и ответственность
-
-- Регистрирует `ActionId` от имени автора `authorId`.
-- Поддерживает несколько авторов для одного идентификатора.
-- Удаляет действие из реестра только после удаления последнего автора.
-- Не управляет разрешением на выполнение действия. Для этого предназначен `ActionsPermissionsController`.
-
-`ActionsController` является отдельным компонентом. `CoreController` не предоставляет методы `AddAction()` или `RemoveAction()` и не проксирует `CurrentActions`. Вызывайте API непосредственно через ссылку на `ActionsController`.
-
-#### Жизненный цикл
-
-`Initialize(CoreController core)` проверяет ссылку на ядро, сохраняет её и разрешает операции регистрации и удаления. Метод возвращает `false`, если `core` равен `null`.
-
-`Deinitialize()` очищает ссылку на ядро и отключает операции регистрации и удаления. Содержимое реестра при этом не очищается.
-
 #### Public API
 
-##### `CurrentActions`
+- `IReadOnlyCollection<ActionId> CurrentActions { get; }` — ключи зарегистрированных действий. Возвращается представление ключей внутреннего словаря, а не копия.
+- `void AddAction(ActionId actionId, string authorId)` — регистрирует действие за автором.
+- `void RemoveAction(ActionId actionId, string authorId)` — снимает регистрацию действия с автора; удаляет действие из реестра, когда авторов больше нет.
+- `Initialize(CoreController core)` / `Deinitialize()` — методы жизненного цикла CoreModule.
 
-**Тип:** `IReadOnlyCollection<ActionId>`  
-**Доступ:** только чтение.
-
-Коллекция идентификаторов, зарегистрированных хотя бы одним автором. Возвращается представление ключей внутреннего словаря, а не отдельная копия; оно отражает изменения реестра.
-
-```csharp
-bool moveRegistered = actionsController.CurrentActions
-    .Contains(MovementActions.Move);
-```
-
-Для LINQ-метода `Contains()` может потребоваться `using System.Linq;`.
-
-##### `AddAction(ActionId actionId, string authorId)`
-
-**Сигнатура:**
+Для AddAction/RemoveAction требуется успешная инициализация модуля, валидный ActionId и непустой authorId. При некорректных аргументах, неизвестном действии/авторе или вызове до инициализации операция игнорируется с предупреждением. Повторная регистрация одного автора не создаёт дубликат.
 
 ```csharp
-public void AddAction(ActionId actionId, string authorId)
+actions.AddAction(MovementActions.Jump, "PlayerMovement");
+bool registered = actions.CurrentActions.Contains(MovementActions.Jump);
+actions.RemoveAction(MovementActions.Jump, "PlayerMovement");
 ```
 
-Регистрирует действие от имени указанного автора.
-
-| Параметр | Тип | Описание и ограничения |
-|---|---|---|
-| `actionId` | `ActionId` | Должен иметь `IsValid == true`. |
-| `authorId` | `string` | Не может быть `null`, пустым или состоять только из пробелов. |
-
-**Возвращает:** ничего (`void`).
-
-**Пример — несколько авторов одного действия:**
-
-```csharp
-actionsController.AddAction(MovementActions.Move, "KeyboardInput");
-actionsController.AddAction(MovementActions.Move, "GamepadInput");
-```
-
-**Поведение и ограничения:**
-
-- Метод работает только после успешной инициализации.
-- При невалидном `ActionId` или пустом `authorId` выводится предупреждение, состояние реестра не меняется.
-- Повторное добавление того же `authorId` для того же `ActionId` не создаёт дубликат.
-- Строковые идентификаторы авторов сравниваются с учётом регистра.
-
-##### `RemoveAction(ActionId actionId, string authorId)`
-
-**Сигнатура:**
-
-```csharp
-public void RemoveAction(ActionId actionId, string authorId)
-```
-
-Снимает регистрацию действия от имени конкретного автора.
-
-| Параметр | Тип | Описание и ограничения |
-|---|---|---|
-| `actionId` | `ActionId` | Должен иметь `IsValid == true` и присутствовать в реестре. |
-| `authorId` | `string` | Непустой идентификатор автора, ранее зарегистрировавшего действие. |
-
-**Возвращает:** ничего (`void`).
-
-**Пример:**
-
-```csharp
-actionsController.AddAction(MovementActions.Move, "KeyboardInput");
-actionsController.AddAction(MovementActions.Move, "GamepadInput");
-
-actionsController.RemoveAction(MovementActions.Move, "KeyboardInput");
-// Move всё ещё зарегистрирован GamepadInput.
-
-actionsController.RemoveAction(MovementActions.Move, "GamepadInput");
-// Если других авторов нет, Move удаляется из CurrentActions.
-```
-
-**Поведение и ограничения:**
-
-- Метод работает только после успешной инициализации.
-- При невалидном `ActionId`, пустом `authorId`, отсутствии действия или отсутствии регистрации у указанного автора операция не выполняется; в соответствующих случаях выводится предупреждение.
-- Удаление одного автора не затрагивает регистрации других авторов.
-
-##### `Initialize(CoreController core)` и `Deinitialize()`
-
-Реализации методов контракта `ICoreModule`:
-
-```csharp
-public override bool Initialize(CoreController core);
-public override void Deinitialize();
-```
-
-`Initialize()` возвращает `false`, если `core` равен `null`. В противном случае сохраняет ссылку на ядро и включает модуль. Сам `ActionsController` не использует переданную ссылку для операций реестра.
-
-`Deinitialize()` очищает ссылку на ядро и флаг инициализации, но сохраняет зарегистрированные действия.
-
-#### Примечания по жизненному циклу
-
-В `OnDestroy()` модуль пытается удалить себя из `CoreController`. Как и в других текущих Core-модулях, `_coreController` здесь не проверяется на `null` до вызова `RemoveCoreModule()`.
+`Initialize` возвращает `false` при null CoreController, иначе сохраняет ссылку и включает API. `Deinitialize` сбрасывает ссылку и флаг инициализации.
 
 **Tags:** `#core-modules #actions #registry`
 
 ### ActionsPermissionsController
 
-`ActionsPermissionsController` — модуль Action Permission. Он позволяет нескольким системам независимо блокировать и разблокировать одно действие.
+Управляет доступностью действий с помощью идентификаторов блокировщиков. Действие разрешено, пока для него не зарегистрирован ни один блокировщик.
 
 **Исходный файл:** [`Assets/Scripts/Core/CoreModules/ActionsPermissionsController.cs`](Assets/Scripts/Core/CoreModules/ActionsPermissionsController.cs)  
 **Namespace:** `Core.CoreModules`  
 **Тип:** `public class ActionsPermissionsController : CoreModule`
 
-#### Назначение и ответственность
-
-Каждый `blockerId` представляет источник блокировки. Действие считается доступным, если для него не зарегистрировано ни одной блокировки.
-
-Модуль хранит состояние разрешений, но сам не запускает и не останавливает игровое действие. Код, который выполняет действие, должен самостоятельно проверять `CanPerform()`.
-
-#### Жизненный цикл
-
-`Initialize(CoreController core)` возвращает `false`, если `core` равен `null`. В противном случае сохраняет ссылку на ядро и разрешает операции `BlockAction()` и `UnblockAction()`.
-
-`Deinitialize()` очищает ссылку на ядро и отключает операции изменения блокировок. Набор блокировок при деинициализации не очищается.
-
 #### Public API
 
-##### `CanPerform(ActionId action)`
+- `bool CanPerform(ActionId action)` — возвращает `false` для невалидного ActionId; для валидного — `true`, если нет блокировщиков. Не требует инициализации.
+- `void BlockAction(ActionId action, string blockerId)` — добавляет блокировщик. Требуются успешная инициализация, валидный ActionId и непустой blockerId.
+- `void UnblockAction(ActionId action, string blockerId)` — удаляет блокировщик; когда блокировщиков не остаётся, действие становится доступным.
+- `Initialize(CoreController core)` / `Deinitialize()` — методы жизненного цикла CoreModule.
 
-**Сигнатура:**
-
-```csharp
-public bool CanPerform(ActionId action)
-```
-
-Проверяет, зарегистрированы ли блокировки для действия.
-
-**Параметр:** `action` — идентификатор действия.
-
-**Возвращает:** `false`, если для действия есть хотя бы одна блокировка; иначе `true`.
-
-**Пример:**
+Повторная блокировка одним blockerId не создаёт дубликат. Некорректные аргументы, неизвестный блокировщик или вызов Block/Unblock до инициализации приводят к предупреждению; методы ничего не возвращают. Текущая реализация не очищает словарь блокировок при Deinitialize.
 
 ```csharp
-if (permissions.CanPerform(MovementActions.Run))
-{
-    StartRunning();
-}
+permissions.BlockAction(MovementActions.Jump, "Stamina");
+
+if (permissions.CanPerform(MovementActions.Jump))
+    Debug.Log("Jump is allowed");
+
+permissions.UnblockAction(MovementActions.Jump, "Stamina");
 ```
-
-**Особенности текущей реализации:**
-
-- Метод не проверяет состояние инициализации модуля.
-- Метод не проверяет `action.IsValid`.
-- Для действия, отсутствующего в словаре блокировок, возвращается `true`. Поэтому до инициализации модуля или при передаче `default(ActionId)` результат также может быть `true`.
-- Метод только читает состояние блокировок: он не выполняет действие и не меняет блокировки.
-
-##### `BlockAction(ActionId action, string blockerId)`
-
-**Сигнатура:**
-
-```csharp
-public void BlockAction(ActionId action, string blockerId)
-```
-
-Добавляет блокировку действия от имени указанного источника.
-
-| Параметр | Тип | Описание и ограничения |
-|---|---|---|
-| `action` | `ActionId` | Должен иметь `IsValid == true`. |
-| `blockerId` | `string` | Не может быть `null`, пустым или состоять только из пробелов. |
-
-**Возвращает:** ничего (`void`).
-
-**Пример — независимые причины блокировки:**
-
-```csharp
-permissions.BlockAction(MovementActions.Run, "Stamina");
-permissions.BlockAction(MovementActions.Run, "Injury");
-```
-
-**Поведение и ограничения:**
-
-- Метод работает только после успешной инициализации.
-- Невалидный `ActionId` и пустой `blockerId` отклоняются с предупреждением.
-- Один и тот же `blockerId` не дублируется для одного действия.
-- Добавление блокировки само по себе не останавливает уже выполняющееся действие. Код действия должен отдельно проверять `CanPerform()` в подходящий момент.
-
-##### `UnblockAction(ActionId action, string blockerId)`
-
-**Сигнатура:**
-
-```csharp
-public void UnblockAction(ActionId action, string blockerId)
-```
-
-Снимает блокировку, принадлежащую указанному источнику.
-
-| Параметр | Тип | Описание и ограничения |
-|---|---|---|
-| `action` | `ActionId` | Должен иметь `IsValid == true`. |
-| `blockerId` | `string` | Идентификатор источника блокировки. Для изменения состояния должен быть непустым. |
-
-**Возвращает:** ничего (`void`).
-
-**Пример:**
-
-```csharp
-permissions.BlockAction(MovementActions.Run, "Stamina");
-permissions.BlockAction(MovementActions.Run, "Injury");
-
-permissions.UnblockAction(MovementActions.Run, "Stamina");
-// Действие всё ещё заблокировано источником Injury.
-
-permissions.UnblockAction(MovementActions.Run, "Injury");
-// Run снова разрешён, если других блокировок нет.
-```
-
-**Поведение и ограничения:**
-
-- Метод работает только после успешной инициализации.
-- Невалидный `ActionId` отклоняется с предупреждением.
-- Если `blockerId` равен `null`, пустой строке или состоит из пробелов, метод не меняет состояние.
-- Если действие или указанный источник блокировки не найдены, выводится предупреждение.
-- После снятия последней блокировки ключ действия удаляется из внутреннего словаря.
-
-##### `Initialize(CoreController core)` и `Deinitialize()`
-
-Реализации методов контракта `ICoreModule`:
-
-```csharp
-public override bool Initialize(CoreController core);
-public override void Deinitialize();
-```
-
-`Initialize()` возвращает `false`, если `core` равен `null`. В противном случае сохраняет ссылку на ядро и включает модуль. `Deinitialize()` сбрасывает ссылку и флаг инициализации, но не удаляет существующие блокировки.
-
-#### Примечания по жизненному циклу
-
-В `OnDestroy()` модуль пытается удалить себя из `CoreController`. Текущий код не проверяет `_coreController` на `null` перед вызовом `RemoveCoreModule()`.
 
 **Tags:** `#core-modules #actions #permissions`
 
----
-
 ## GameModules
 
-В проверенном состоянии ветки `main` публичные компоненты игровых модулей в справочник пока не включены. Этот раздел зарезервирован для отдельных игровых систем и их подмодулей.
-
-При добавлении игровых систем описывайте здесь их фактическую иерархию. Общие механизмы, предназначенные для повторного использования разными игровыми системами, следует документировать в `Core` или `CoreModules`.
-
-**Tags:** `#game-modules`
+На коммите, указанном в начале документа, классы GameModules в репозитории отсутствуют. Раздел сохранён как архитектурная категория для будущих игровых систем; публичный API здесь пока не описывается.
 
 ## Общие замечания
 
