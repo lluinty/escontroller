@@ -3,6 +3,8 @@
   <img src="Assets/Images/escontroller-logo-hd.png" alt="escontroller" width="1100">
 </p>
 
+![C#](https://img.shields.io/badge/C%23-239120?style=for-the-badge&logo=csharp&logoColor=white) ![Unity](https://img.shields.io/badge/Unity-000000?style=for-the-badge&logo=unity&logoColor=white)
+
 **escontroller** - модульная архитектурная библиотека для Unity Engine, предназначенная для создания расширяемых контроллеров игровых персонажей.
 
 ## О проекте
