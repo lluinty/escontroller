@@ -1,10 +1,10 @@
 # escontroller
 
 <p align="center">
-  <img src="Assets/Images/escontroller-logo-hd.png" alt="escontroller logo" width="700">
+  <img src="Assets/Images/escontroller-logo-hd.png" alt="escontroller logo" width="1100">
 </p>
 
-<p align="center">
+<p align="left">
   <a href="https://unity.com/"><img alt="Unity 6" src="https://img.shields.io/badge/Unity-6-black?logo=unity"></a>
   <a href="https://learn.microsoft.com/dotnet/csharp/"><img alt="C Sharp" src="https://img.shields.io/badge/Language-C%23-68217A?logo=csharp"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-green.svg"></a>
