@@ -1,5 +1,7 @@
 
-![[escontroller-logo-hd.png|700]]
+<p align="center">
+  <img src="Assets/Images/escontroller-logo-hd.png" alt="escontroller" width="1100">
+</p>
 
 **escontroller** - модульная архитектурная библиотека для Unity Engine, предназначенная для создания расширяемых контроллеров игровых персонажей.
 
