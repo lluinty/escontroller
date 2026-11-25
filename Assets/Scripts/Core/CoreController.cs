@@ -28,15 +28,9 @@ namespace Core
 
         public Rigidbody CoreRigidbody => rigidbody;
 
-        // Modules may only activate their user hooks while the owning controller is running.
-        // This global gate closes the interval before every module has received its
-        // per-module suspension flag.
-        internal bool CanActivateModules => _state == ControllerState.Running;
 
-        /// <summary>
-        /// Registered modules. This is a live read-only view: controller changes are visible,
-        /// but callers cannot modify the underlying collection.
-        /// </summary>
+        internal bool CanActivateModules => _state == ControllerState.Running;
+        
         public IReadOnlyCollection<CoreModule> CoreModules
         {
             get
@@ -47,10 +41,7 @@ namespace Core
                 return _coreModulesView;
             }
         }
-
-        /// <summary>
-        /// Modules whose Initialize method completed successfully. This is a live read-only view.
-        /// </summary>
+        
         public IReadOnlyCollection<CoreModule> InitializedCoreModules
         {
             get
@@ -67,10 +58,7 @@ namespace Core
         private void Awake()
         {
             _isPrepared = GetComponents();
-
-            // Do not enter the first OnEnable transition without required dependencies.
-            // If the user assigns the missing component later, re-enabling this
-            // controller will retry preparation.
+            
             if (!_isPrepared)
                 enabled = false;
         }
@@ -101,9 +89,7 @@ namespace Core
                 return;
 
             ResumeModules();
-
-            // A first initialization pass can be interrupted if a callback suspends the core.
-            // Resume only modules that have not completed initialization yet.
+            
             if (_state == ControllerState.Running && !_initialInitializationCompleted)
                 InitializeCoreModules();
         }
@@ -131,18 +117,14 @@ namespace Core
 
             try
             {
-                // Deinitialize a stable snapshot. User callbacks may destroy or request
-                // changes to other modules while this pass is in progress.
                 var initializedModules = _initializedCoreModules.ToArray();
                 foreach (var module in initializedModules)
                     DeinitializeAndDetach(module);
-
-                // Also detach registered modules whose initialization never succeeded.
+                
                 var registeredModules = coreModules.ToArray();
                 foreach (var module in registeredModules)
                     DeinitializeAndDetach(module);
-
-                // Only internal destruction notifications are accepted while Destroying.
+                
                 while (_moduleOperations.Count > 0)
                 {
                     var operation = _moduleOperations.Dequeue();
@@ -201,9 +183,7 @@ namespace Core
             try
             {
                 var modules = coreModules.ToArray();
-
-                // Snapshot every component state before invoking any user hook.
-                // A hook from one module must not change the value we save for another.
+                
                 foreach (var module in modules)
                 {
                     if (!module)
@@ -215,14 +195,10 @@ namespace Core
                     }
                     else if (!module.IsBlockedByCore)
                     {
-                        // During a re-entrant suspend from ResumeModules, preserve the
-                        // original enabled value for modules not yet restored, but update
-                        // the value of modules that have already been unblocked.
                         _enabledBeforeSuspend[module] = module.enabled;
                     }
                 }
-
-                // Only after the complete snapshot is captured may module callbacks run.
+                
                 foreach (var module in modules)
                 {
                     if (_state != ControllerState.Suspended || _lifecycleVersion != lifecycleVersion)
@@ -251,9 +227,6 @@ namespace Core
 
             try
             {
-                // Use the saved snapshot rather than the current registry. A module may
-                // have failed initialization during a re-entrant suspension and been
-                // detached; it still needs its original enabled value restored.
                 var suspendedModules =
                     new List<KeyValuePair<CoreModule, bool>>(_enabledBeforeSuspend);
 
@@ -265,9 +238,7 @@ namespace Core
                     var module = entry.Key;
                     if (!module)
                         continue;
-
-                    // Remove the core block before restoring Behaviour.enabled. If the
-                    // component was previously enabled, Unity will invoke its OnEnable.
+                    
                     module.SetCoreBlocked(false);
                     if (_state != ControllerState.Running || _lifecycleVersion != lifecycleVersion)
                         break;
@@ -321,8 +292,7 @@ namespace Core
             try
             {
                 SanitizeRegisteredModules();
-
-                // Work on a snapshot so callbacks cannot invalidate this enumeration.
+                
                 var modules = coreModules.ToArray();
 
                 foreach (var module in modules)
@@ -342,8 +312,7 @@ namespace Core
                         module.DetachFromCore(this);
                         continue;
                     }
-
-                    // The controller can be destroyed from inside Initialize.
+                    
                     if (_state == ControllerState.Destroying || !module)
                     {
                         RemoveReference(coreModules, module);
@@ -403,11 +372,7 @@ namespace Core
         #endregion
 
         #region Public Modules API
-
-        /// <summary>
-        /// Requests registration of a module. True means the request was accepted,
-        /// not that the module has already initialized successfully.
-        /// </summary>
+        
         public bool AddCoreModule(CoreModule module)
         {
             if (_state != ControllerState.Running)
@@ -438,11 +403,7 @@ namespace Core
 
             return true;
         }
-
-        /// <summary>
-        /// Requests removal of a registered module. True means the request was accepted;
-        /// removal may be deferred until the current module callback/pass has completed.
-        /// </summary>
+        
         public bool RemoveCoreModule(CoreModule module)
         {
             if (_state != ControllerState.Running)
@@ -477,9 +438,7 @@ namespace Core
         #endregion
 
         #region Internal Module Notifications
-
-        // This path is deliberately separate from RemoveCoreModule:
-        // Unity destruction must be processed even while the core is Suspended.
+        
         internal void NotifyModuleDestroyed(CoreModule module)
         {
             if (ReferenceEquals(module, null))
@@ -539,9 +498,7 @@ namespace Core
                         ProcessDestroyedModule(operation.Module);
                         continue;
                     }
-
-                    // Public requests are cancelled if the core was suspended after
-                    // accepting them but before the queue reached them.
+                    
                     if (_state != ControllerState.Running)
                         continue;
 
@@ -609,9 +566,7 @@ namespace Core
             RemoveReference(coreModules, module);
             RemoveReference(_initializedCoreModules, module);
             _enabledBeforeSuspend.Remove(module);
-
-            // TryDeinitializeOnce is idempotent and also covers the narrow case where
-            // destruction is reported while Initialize is unwinding.
+            
             DeinitializeAndDetach(module);
         }
 
