@@ -10,7 +10,6 @@ namespace Core.CoreModules
         private CoreController _coreController;
         private Rigidbody _rigidbody;
 
-        //CheckGround
         [SerializeField] private float groundCheckRadius;
         [SerializeField] private float groundCheckVerticalOffset;
         [SerializeField] private LayerMask groundCheckMask;
@@ -18,15 +17,10 @@ namespace Core.CoreModules
 
         #endregion
 
-
-        #region Unity Methods
-
         private void FixedUpdate()
         {
             if (!_isInitialized)
-            {
                 return;
-            }
 
             if (_rigidbody)
             {
@@ -41,54 +35,43 @@ namespace Core.CoreModules
             }
             else
             {
-                Debug.LogError
-                ($"{this} был инициализирован ранее, но не может продолжать работу, " +
-                 $"так как утерян доступ к Rigidbody");
-                _coreController.RemoveCoreModule(this);
+                Debug.LogError(
+                    $"{this} was initialized but lost access to the required Rigidbody.",
+                    this);
+
+                if (_coreController)
+                    _coreController.RemoveCoreModule(this);
             }
         }
-
-        private void OnDestroy()
-        {
-            if (!_coreController.RemoveCoreModule(this))
-            {
-                Debug.LogWarning(
-                    $"Не получилось корректно деинициализировать модуль {this} по случаю его уничтожеения.");
-            }
-
-            _isInitialized = false;
-        }
-
-        #endregion
 
         #region Initialization API
 
         public override bool Initialize(CoreController core)
         {
-            if (!CheckComponents())
-            {
-                Debug.LogError
-                    ($"{this} не смог инициализироваться в следствии отсутвия необходимых локальных компонентов");
-                return false;
-            }
-
             if (!core)
             {
-                Debug.LogError
-                    ($"{this} не смог инициализироваться, так как не получил доступ к CoreController");
+                Debug.LogError($"{this} cannot initialize without a CoreController.", this);
                 return false;
             }
 
-            _coreController = core;
-            _rigidbody = core.CoreRigidbody;
-
-            if (!_rigidbody)
+            if (!CheckComponents())
             {
-                Debug.LogError
-                    ($"{this} не смог инициализироваться, так как не получил доступ к CoreRigidbody");
+                Debug.LogError(
+                    $"{this} cannot initialize because required local components are missing.",
+                    this);
                 return false;
             }
 
+            var coreRigidbody = core.CoreRigidbody;
+            if (!coreRigidbody)
+            {
+                Debug.LogError($"{this} cannot initialize because CoreRigidbody is missing.", this);
+                return false;
+            }
+
+            // Assign state only after every initialization check has passed.
+            _coreController = core;
+            _rigidbody = coreRigidbody;
             _isInitialized = true;
             return true;
         }
@@ -98,20 +81,20 @@ namespace Core.CoreModules
             _rigidbody = null;
             _coreController = null;
             _isInitialized = false;
+            IsGrounded = false;
         }
 
         #endregion
 
         private bool CheckComponents()
         {
-            if (groundCheckMask == 0)
-            {
-                Debug.LogError
-                    ($"GroundCheckMask не назачен на {this}, пожалуйста, добавтье его вручную.");
-                return false;
-            }
+            if (groundCheckMask != 0)
+                return true;
 
-            return true;
+            Debug.LogError(
+                $"GroundCheckMask is not assigned on {this}. Configure it in the Inspector.",
+                this);
+            return false;
         }
     }
 }
