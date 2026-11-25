@@ -1,6 +1,6 @@
 # Library API
 
-Справочник публичного API библиотеки `escontroller`. Документация сверена с исходным кодом ветки `main` на коммите [`735d646`](https://github.com/lluinty/escontroller-dev/commit/735d6460d855e13f8c4a0d836dc1f785f592e061) от 25 ноября 2026 года.
+Справочник публичного API библиотеки `escontroller`. Документация сверена с исходным кодом ветки `main` на коммите [`c2aa3b0`](https://github.com/lluinty/escontroller-dev/commit/c2aa3b041cc1da9d298b8e281accf9e9937d407b) от 25 ноября 2026 года.
 
 > Проект находится в pre-alpha; API может изменяться. При расхождении документации с реализацией фактическим источником истины являются исходники.
 
@@ -105,8 +105,6 @@ foreach (CoreModule module in core.InitializedCoreModules)
 ```
 
 Выключенный через `module.enabled = false` модуль остаётся в этой коллекции. Регистрация, успешная инициализация и активность Unity-компонента учитываются раздельно.
-
-##### `AddCoreModule(CoreModule module)`
 
 ##### `AddCoreModule(CoreModule module)`
 
@@ -298,7 +296,6 @@ public sealed class ExampleModule : CoreModule
         // Приостановить логику, не очищая ресурсы всего цикла.
     }
 
-    public override void Deinitialize() => _core = null;
 }
 ```
 
@@ -433,7 +430,7 @@ bool registered = actions.CurrentActions.Contains(MovementActions.Jump);
 actions.RemoveAction(MovementActions.Jump, "PlayerMovement");
 ```
 
-`Initialize` возвращает `false` при null CoreController, иначе сохраняет ссылку и включает API. `Deinitialize` сбрасывает ссылку и флаг инициализации.
+`Initialize` возвращает `false` при null `CoreController`; в противном случае устанавливает внутренний флаг готовности API. Ссылку на `CoreController` модуль не сохраняет. `Deinitialize` сбрасывает флаг инициализации, но не очищает реестр действий: зарегистрированные пары `ActionId` / `authorId` сохраняются в текущем экземпляре компонента.
 
 **Tags:** `#core-modules #actions #registry`
 
