@@ -5,109 +5,89 @@ namespace Core.CoreModules
 {
     public class ActionsController : CoreModule
     {
-        private CoreController _coreController;
         private bool _isInitialized;
 
+        private readonly Dictionary<ActionId, HashSet<string>> _actionOwners =
+            new Dictionary<ActionId, HashSet<string>>();
 
-        #region Unity Methods
-
-        private void OnDestroy()
-        {
-            if (!_coreController.RemoveCoreModule(this))
-            {
-                Debug.LogWarning($"Не получилось корректно деинициализировать модуль по случаю его уничтожеения.");
-            }
-
-            _isInitialized = false;
-        }
-
-        #endregion
+        public IReadOnlyCollection<ActionId> CurrentActions => _actionOwners.Keys;
 
         #region Public API
-
-        private readonly Dictionary<ActionId, HashSet<string>> _actionOwners = new();
-        public IReadOnlyCollection<ActionId> CurrentActions => _actionOwners.Keys;
 
         public void AddAction(ActionId actionId, string authorId)
         {
             if (!_isInitialized)
             {
-                Debug.LogWarning($"Tried to add action using non-initialized {this}. ActionID: {actionId}," +
-                                 $" AuthorID: {authorId}");
+                Debug.LogWarning(
+                    $"Tried to add action using non-initialized {this}. ActionID: {actionId}, AuthorID: {authorId}",
+                    this);
                 return;
             }
 
             if (!actionId.IsValid)
             {
-                Debug.LogWarning($"Tried to add action using non-existing actionId {actionId}");
+                Debug.LogWarning($"Tried to add action using non-existing actionId {actionId}", this);
                 return;
             }
 
-            if (!string.IsNullOrWhiteSpace(authorId))
+            if (string.IsNullOrWhiteSpace(authorId))
             {
-                if (!_actionOwners.TryGetValue(actionId, out var authors))
-                {
-                    authors = new HashSet<string>();
-                    authors.Add(authorId);
-                    _actionOwners.Add(actionId, authors);
-                }
-                else
-                {
-                    authors.Add(authorId);
-                }
+                Debug.LogWarning($"An action cannot be registered without a valid authorId on {this}.", this);
+                return;
             }
-            else
+
+            if (!_actionOwners.TryGetValue(actionId, out var authors))
             {
-                Debug.LogWarning($"Something tried to add action using non-existing authorId {authorId}");
+                authors = new HashSet<string>();
+                _actionOwners.Add(actionId, authors);
             }
+
+            authors.Add(authorId);
         }
 
         public void RemoveAction(ActionId actionId, string authorId)
         {
             if (!_isInitialized)
             {
-                Debug.LogWarning($"Tried to remove action using non-initialized {this}. ActionID: {actionId}," +
-                                 $" AuthorID: {authorId}");
+                Debug.LogWarning(
+                    $"Tried to remove action using non-initialized {this}. ActionID: {actionId}, AuthorID: {authorId}",
+                    this);
                 return;
             }
 
             if (!actionId.IsValid)
             {
-                Debug.LogWarning($"Tried to remove action using non-existing actionId {actionId}");
+                Debug.LogWarning($"Tried to remove action using non-existing actionId {actionId}", this);
                 return;
             }
 
-            if (!string.IsNullOrWhiteSpace(authorId))
+            if (string.IsNullOrWhiteSpace(authorId))
             {
-                if (!_actionOwners.TryGetValue(actionId, out var authors))
-                {
-                    Debug.LogWarning(
-                        $"Tried to remove non-existing action: {actionId} from ActionsController. " +
-                        $"AuthorID: {authorId}");
-                    return;
-                }
-
-                if (!authors.Remove(authorId))
-                {
-                    Debug.LogWarning(
-                        $"Tried to remove action from non-existing author: {actionId} from ActionsController. " +
-                        $"AuthorID: {authorId}");
-                    return;
-                }
-
-                if (authors.Count == 0)
-                {
-                    _actionOwners.Remove(actionId);
-                }
+                Debug.LogWarning($"An action cannot be removed without a valid authorId on {this}.", this);
+                return;
             }
-            else
+
+            if (!_actionOwners.TryGetValue(actionId, out var authors))
             {
-                Debug.LogWarning($"Something tried to remove action using non-existing authorId {authorId}");
+                Debug.LogWarning(
+                    $"Tried to remove non-existing action {actionId} from ActionsController. AuthorID: {authorId}",
+                    this);
+                return;
             }
+
+            if (!authors.Remove(authorId))
+            {
+                Debug.LogWarning(
+                    $"Tried to remove action from non-existing author {actionId}. AuthorID: {authorId}",
+                    this);
+                return;
+            }
+
+            if (authors.Count == 0)
+                _actionOwners.Remove(actionId);
         }
 
         #endregion
-
 
         #region Initialization API
 
@@ -115,18 +95,16 @@ namespace Core.CoreModules
         {
             if (!core)
             {
-                Debug.LogWarning("Tried to initialize ActionsController with null core");
+                Debug.LogWarning("Tried to initialize ActionsController with a null CoreController.", this);
                 return false;
             }
 
-            _coreController = core;
             _isInitialized = true;
             return true;
         }
 
         public override void Deinitialize()
         {
-            _coreController = null;
             _isInitialized = false;
         }
 
