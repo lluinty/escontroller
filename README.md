@@ -73,6 +73,7 @@ The repository is an early development snapshot. The following work remains befo
 
 - [x] Core infrastructure and CoreController.
 - [x] CoreModule structure and lifecycle management.
+- [ ] GameModule structure and lifecycle management.
 - [ ] Complete the initial set of CoreModules.
 - [ ] Implement the initial set of GameModules.
 - [ ] Provide ready-to-use controller implementations.
