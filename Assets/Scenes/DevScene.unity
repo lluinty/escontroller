@@ -580,7 +580,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 524fad00fe6346aaa72d122639d9766a, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Core.CoreModules.ActionsPermissionsController
+  m_EditorClassIdentifier: Assembly-CSharp::Core.CoreModules.CoreActionsPermissionsController
 --- !u!114 &1282350232
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -592,7 +592,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: efdf9e00a9ec4b8cb8114f55566656f5, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Core.CoreModules.ActionsController
+  m_EditorClassIdentifier: Assembly-CSharp::Core.CoreModules.CoreActionsController
 --- !u!114 &1282350233
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -604,7 +604,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0b8875d5867545aaab459c9d1f99cce9, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Core.CoreModules.CheckGround
+  m_EditorClassIdentifier: Assembly-CSharp::Core.CoreModules.CoreCheckGround
   groundCheckRadius: 0
   groundCheckVerticalOffset: 0
   groundCheckMask:

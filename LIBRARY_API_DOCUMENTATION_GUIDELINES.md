@@ -11,6 +11,7 @@
   - [Core](#core)
   - [CoreModules](#coremodules)
   - [GameModules](#gamemodules)
+  - [Соглашения по именованию CoreModules и GameModules](#соглашения-по-именованию-coremodules-и-gamemodules)
 - [Правила документирования API](#правила-документирования-api)
   - [Что считается публичным API](#что-считается-публичным-api)
   - [Структура документации компонента](#структура-документации-компонента)
@@ -49,8 +50,8 @@ Library API
 ├── Core
 │   └── CoreController
 ├── CoreModules
-│   ├── CheckGround
-│   └── ActionController
+│   ├── CoreCheckGround
+│   └── CoreActionsController
 └── GameModules
     ├── MovementController
     │   └── UnderModuleForMovementController
@@ -94,6 +95,21 @@ Library API
 - Если подмодуль предназначен для самостоятельного использования, это необходимо явно указать.
 - Связи между родительским модулем и подмодулями должны быть отражены в обеих соответствующих карточках API.
 
+### Соглашения по именованию CoreModules и GameModules
+
+Чтобы два слоя не смешивались в коде и публичном API, используйте явные имена.
+
+- Базовый тип и контракт слоя CoreModules называются `CoreModule` и `ICoreModule`.
+- Lifecycle-контракт CoreModule использует `InitializeCoreModule()` и `DeinitializeCoreModule()`; hooks активности называются `OnCoreModuleEnabled()` и `OnCoreModuleDisabled()`.
+- API, коллекции, внутренние операции и вспомогательные типы, которыми управляет `CoreController`, должны явно содержать `CoreModule` или `CoreModules` в названии. Не используйте в `CoreController` неоднозначные имена вроде `AddModule()`, `SuspendModules()` или `ModuleOperation`.
+- Конкретные классы слоя CoreModules получают префикс `Core`, например `CoreCheckGround` и `CoreActionsController`.
+- `CoreController` управляет только экземплярами `CoreModule`. Не добавляйте в него ссылки, регистрацию или lifecycle-логику для будущих `GameModule`.
+- Будущий слой GameModules должен иметь собственные типы и lifecycle-контракт, не переиспользующие имена CoreModule и не создающие зависимость Core от игровой логики.
+
+Это правило относится к реализованным компонентам и соглашениям для будущего расширения; оно не означает, что механика GameModules уже существует.
+
+Файл `ARCHITECTURE.canvas` содержит иллюстративные примеры и не является источником фактических имён API. Не выполняйте в нём автоматические переименования вместе с исходным кодом.
+
 ### Иерархия и расположение компонентов
 
 Структура документации должна отражать архитектуру проекта и, насколько это возможно, повторять структуру каталогов исходного кода.
@@ -105,8 +121,8 @@ Core/
   CoreController.cs
 
 CoreModules/
-  CheckGround.cs
-  ActionController.cs
+  CoreCheckGround.cs
+  CoreActionsController.cs
 
 GameModules/
   MovementController.cs
@@ -263,7 +279,7 @@ GameModules/
 ### ICoreModule
 - **Исходный файл:** `Assets/Scripts/Core/ICoreModule.cs`
 - **Назначение:** контракт инициализации и деинициализации.
-- **Члены:** `Initialize(CoreController)`, `Deinitialize()`.
+- **Члены:** `InitializeCoreModule(CoreController)`, `DeinitializeCoreModule()`.
 
 ### CoreModule
 - **Исходный файл:** `Assets/Scripts/Core/CoreModule.cs`
@@ -279,16 +295,16 @@ GameModules/
 
 ## CoreModules
 
-### CheckGround
-- **Исходный файл:** `Assets/Scripts/Core/CoreModules/CheckGround.cs`
+### CoreCheckGround
+- **Исходный файл:** `Assets/Scripts/Core/CoreModules/CoreCheckGround.cs`
 - **Назначение:** физическая проверка контакта с поверхностью; публичное свойство `IsGrounded`.
 
-### ActionsController
-- **Исходный файл:** `Assets/Scripts/Core/CoreModules/ActionsController.cs`
+### CoreActionsController
+- **Исходный файл:** `Assets/Scripts/Core/CoreModules/CoreActionsController.cs`
 - **Назначение:** реестр действий и авторов; публичные члены `CurrentActions`, `AddAction`, `RemoveAction`.
 
-### ActionsPermissionsController
-- **Исходный файл:** `Assets/Scripts/Core/CoreModules/ActionsPermissionsController.cs`
+### CoreActionsPermissionsController
+- **Исходный файл:** `Assets/Scripts/Core/CoreModules/CoreActionsPermissionsController.cs`
 - **Назначение:** управление блокировками действий; публичные члены `CanPerform`, `BlockAction`, `UnblockAction`.
 
 ## GameModules

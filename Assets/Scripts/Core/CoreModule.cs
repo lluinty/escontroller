@@ -6,33 +6,33 @@ namespace Core
     /// <summary>
     /// Base class for modules managed by CoreController.
     /// Unity lifecycle callbacks are owned by this class. Derived modules should use
-    /// OnModuleEnabled and OnModuleDisabled instead of declaring OnEnable or OnDisable.
+    /// OnCoreModuleEnabled and OnCoreModuleDisabled instead of declaring OnEnable or OnDisable.
     /// </summary>
     public abstract class CoreModule : MonoBehaviour, ICoreModule
     {
         private CoreController _coreController;
-        private bool _isInitializing;
-        private bool _isInitialized;
-        private bool _isDeinitializing;
-        private bool _isBlockedByCore;
-        private bool _moduleHooksActive;
+        private bool _isCoreModuleInitializing;
+        private bool _isCoreModuleInitialized;
+        private bool _isCoreModuleDeinitializing;
+        private bool _isBlockedByCoreController;
+        private bool _coreModuleHooksActive;
 
-        internal bool IsBlockedByCore => _isBlockedByCore;
+        internal bool IsBlockedByCoreController => _isBlockedByCoreController;
 
-        public abstract bool Initialize(CoreController core);
-        public abstract void Deinitialize();
+        public abstract bool InitializeCoreModule(CoreController coreController);
+        public abstract void DeinitializeCoreModule();
 
         /// <summary>
-        /// Called when an initialized module becomes enabled and is not blocked by its core.
+        /// Called when an initialized module becomes enabled and is not blocked by its CoreController.
         /// </summary>
-        protected virtual void OnModuleEnabled()
+        protected virtual void OnCoreModuleEnabled()
         {
         }
 
         /// <summary>
-        /// Called when an active module is disabled, blocked by its core, or deinitialized.
+        /// Called when an active module is disabled, blocked by its CoreController, or deinitialized.
         /// </summary>
-        protected virtual void OnModuleDisabled()
+        protected virtual void OnCoreModuleDisabled()
         {
         }
 
@@ -40,31 +40,31 @@ namespace Core
 
         protected void OnEnable()
         {
-            if (_isBlockedByCore || !CanBeActivatedByCore())
+            if (_isBlockedByCoreController || !CanBeActivatedByCoreController())
             {
                 enabled = false;
                 return;
             }
 
-            TryActivateModuleHooks();
+            TryActivateCoreModuleHooks();
         }
 
         protected void OnDisable()
         {
-            TryDeactivateModuleHooks();
+            TryDeactivateCoreModuleHooks();
         }
 
         protected void OnDestroy()
         {
             if (_coreController)
             {
-                _coreController.NotifyModuleDestroyed(this);
+                _coreController.NotifyCoreModuleDestroyed(this);
                 return;
             }
             
             try
             {
-                TryDeinitializeOnce();
+                TryDeinitializeCoreModuleOnce();
             }
             catch (Exception exception)
             {
@@ -76,27 +76,27 @@ namespace Core
 
         #region Internal Lifecycle API
 
-        internal bool TryInitialize(CoreController core)
+        internal bool TryInitializeCoreModule(CoreController coreController)
         {
-            if (!core || _isInitializing || _isInitialized || _isDeinitializing)
+            if (!coreController || _isCoreModuleInitializing || _isCoreModuleInitialized || _isCoreModuleDeinitializing)
                 return false;
 
-            if (_coreController && !ReferenceEquals(_coreController, core))
+            if (_coreController && !ReferenceEquals(_coreController, coreController))
             {
                 Debug.LogError(
-                    $"Module {this} is already attached to another CoreController.",
+                    $"CoreModule {this} is already attached to another CoreController.",
                     this);
                 return false;
             }
 
-            _coreController = core;
-            _isInitializing = true;
+            _coreController = coreController;
+            _isCoreModuleInitializing = true;
 
             bool initializationSucceeded = false;
 
             try
             {
-                initializationSucceeded = Initialize(core);
+                initializationSucceeded = InitializeCoreModule(coreController);
             }
             catch (Exception exception)
             {
@@ -104,100 +104,100 @@ namespace Core
             }
             finally
             {
-                _isInitializing = false;
+                _isCoreModuleInitializing = false;
             }
 
             if (!initializationSucceeded)
             {
                 _coreController = null;
-                _isBlockedByCore = false;
+                _isBlockedByCoreController = false;
                 return false;
             }
 
-            _isInitialized = true;
+            _isCoreModuleInitialized = true;
             return true;
         }
 
-        internal void OnCoreInitializationCompleted()
+        internal void OnCoreModuleInitializationCompleted()
         {
             if (ReferenceEquals(_coreController, null))
                 return;
 
-            TryActivateModuleHooks();
+            TryActivateCoreModuleHooks();
         }
 
-        internal void TryDeinitializeOnce()
+        internal void TryDeinitializeCoreModuleOnce()
         {
-            if (!_isInitialized || _isDeinitializing)
+            if (!_isCoreModuleInitialized || _isCoreModuleDeinitializing)
                 return;
             
-            _isInitialized = false;
-            _isDeinitializing = true;
+            _isCoreModuleInitialized = false;
+            _isCoreModuleDeinitializing = true;
 
-            TryDeactivateModuleHooks();
+            TryDeactivateCoreModuleHooks();
 
             try
             {
-                Deinitialize();
+                DeinitializeCoreModule();
             }
             finally
             {
                 _coreController = null;
-                _isBlockedByCore = false;
-                _isDeinitializing = false;
+                _isBlockedByCoreController = false;
+                _isCoreModuleDeinitializing = false;
             }
         }
 
-        internal void SetCoreBlocked(bool isBlocked)
+        internal void SetCoreModuleBlocked(bool isBlocked)
         {
-            if (_isBlockedByCore == isBlocked)
+            if (_isBlockedByCoreController == isBlocked)
                 return;
 
-            _isBlockedByCore = isBlocked;
+            _isBlockedByCoreController = isBlocked;
 
             if (isBlocked)
             {
-                TryDeactivateModuleHooks();
+                TryDeactivateCoreModuleHooks();
                 
-                if (this && _isBlockedByCore && !CanBeActivatedByCore() && enabled)
+                if (this && _isBlockedByCoreController && !CanBeActivatedByCoreController() && enabled)
                     enabled = false;
             }
             else
             {
-                TryActivateModuleHooks();
+                TryActivateCoreModuleHooks();
             }
         }
 
-        internal void DetachFromCore(CoreController core)
+        internal void DetachFromCoreController(CoreController coreController)
         {
-            if (!ReferenceEquals(_coreController, core))
+            if (!ReferenceEquals(_coreController, coreController))
                 return;
 
             _coreController = null;
-            _isBlockedByCore = false;
+            _isBlockedByCoreController = false;
         }
 
         #endregion
 
-        #region Module Hooks
+        #region CoreModule Hooks
 
-        private void TryActivateModuleHooks()
+        private void TryActivateCoreModuleHooks()
         {
-            if (!_isInitialized ||
-                _isBlockedByCore ||
+            if (!_isCoreModuleInitialized ||
+                _isBlockedByCoreController ||
                 !enabled ||
                 !isActiveAndEnabled ||
-                !CanBeActivatedByCore() ||
-                _moduleHooksActive)
+                !CanBeActivatedByCoreController() ||
+                _coreModuleHooksActive)
             {
                 return;
             }
 
-            _moduleHooksActive = true;
+            _coreModuleHooksActive = true;
 
             try
             {
-                OnModuleEnabled();
+                OnCoreModuleEnabled();
             }
             catch (Exception exception)
             {
@@ -205,21 +205,21 @@ namespace Core
             }
         }
 
-        private bool CanBeActivatedByCore()
+        private bool CanBeActivatedByCoreController()
         {
-            return ReferenceEquals(_coreController, null) || _coreController.CanActivateModules;
+            return ReferenceEquals(_coreController, null) || _coreController.CanActivateCoreModules;
         }
 
-        private void TryDeactivateModuleHooks()
+        private void TryDeactivateCoreModuleHooks()
         {
-            if (!_moduleHooksActive)
+            if (!_coreModuleHooksActive)
                 return;
 
-            _moduleHooksActive = false;
+            _coreModuleHooksActive = false;
 
             try
             {
-                OnModuleDisabled();
+                OnCoreModuleDisabled();
             }
             catch (Exception exception)
             {

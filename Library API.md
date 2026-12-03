@@ -1,6 +1,6 @@
 # Library API
 
-Справочник публичного API библиотеки `escontroller`. Документация сверена с исходным кодом ветки `main` на коммите [`735d646`](https://github.com/lluinty/escontroller-dev/commit/735d6460d855e13f8c4a0d836dc1f785f592e061) от 25 ноября 2026 года.
+Справочник публичного API библиотеки `escontroller`. Документация синхронизирована с исходным кодом ветки `refactor/coremodule-naming`.
 
 > Проект находится в pre-alpha; API может изменяться. При расхождении документации с реализацией фактическим источником истины являются исходники.
 
@@ -8,7 +8,7 @@
 
 - [Архитектура](#архитектура)
 - [Core](#core): [CoreController](#corecontroller), [ICoreModule](#icoremodule), [CoreModule](#coremodule), [ActionId](#actionid), [MovementActions](#movementactions)
-- [CoreModules](#coremodules): [CheckGround](#checkground), [ActionsController](#actionscontroller), [ActionsPermissionsController](#actionspermissionscontroller)
+- [CoreModules](#coremodules): [CoreCheckGround](#corecheckground), [CoreActionsController](#coreactionscontroller), [CoreActionsPermissionsController](#coreactionspermissionscontroller)
 - [GameModules](#gamemodules)
 - [Общие замечания](#общие-замечания)
 
@@ -22,15 +22,15 @@ Core
 └── MovementActions
 
 CoreModules
-├── CheckGround
-├── ActionsController
-└── ActionsPermissionsController
+├── CoreCheckGround
+├── CoreActionsController
+└── CoreActionsPermissionsController
 
 GameModules
 └── Пока не реализованы
 ```
 
-**Core** предоставляет инфраструктуру и общие контракты. **CoreModules** — подключаемые общие сервисы, наследующиеся от `CoreModule`. **GameModules** предназначены для конкретных игровых систем; на проверенном коммите соответствующие классы отсутствуют. Игровые модули могут использовать Core и CoreModules, но ядро не должно зависеть от конкретной игровой логики.
+**Core** предоставляет инфраструктуру и общие контракты. **CoreModules** — подключаемые общие сервисы, наследующиеся от `CoreModule`. **GameModules** предназначены для конкретных игровых систем; соответствующие классы пока отсутствуют. `CoreController` работает исключительно с `CoreModule` и не управляет будущими `GameModule`.
 
 ## Core
 
@@ -64,7 +64,7 @@ GameModules
 
 1. В `Awake()` контроллер получает или проверяет `Rigidbody`. Инициализация модулей здесь не запускается.
 2. При первом `OnEnable()` контроллер переходит из `Uninitialized` в `Running` и выполняет начальную инициализацию списка.
-3. При `OnDisable()` контроллер переходит в `Suspended`. Сначала сохраняется фактическое значение `module.enabled` для каждого зарегистрированного модуля, затем модули блокируются со стороны ядра. `Initialize()` и `Deinitialize()` не вызываются.
+3. При `OnDisable()` контроллер переходит в `Suspended`. Сначала сохраняется фактическое значение `module.enabled` для каждого зарегистрированного модуля, затем модули блокируются со стороны ядра. `InitializeCoreModule()` и `DeinitializeCoreModule()` не вызываются.
 4. При повторном `OnEnable()` ядро снимает блокировку и восстанавливает сохранённые значения `enabled`. Уже инициализированные модули повторно не инициализируются.
 5. При `OnDestroy()` контроллер переходит в `Destroying`, запрещает новые публичные запросы и деинициализирует каждый успешно инициализированный модуль не более одного раза.
 
@@ -97,7 +97,7 @@ foreach (CoreModule module in core.CoreModules)
 
 ##### `InitializedCoreModules`
 
-**Тип:** `IReadOnlyCollection<CoreModule>`. Живое read-only-представление зарегистрированных модулей, для которых `Initialize()` завершился с результатом `true`.
+**Тип:** `IReadOnlyCollection<CoreModule>`. Живое read-only-представление зарегистрированных модулей, для которых `InitializeCoreModule()` завершился с результатом `true`.
 
 ```csharp
 foreach (CoreModule module in core.InitializedCoreModules)
@@ -106,38 +106,36 @@ foreach (CoreModule module in core.InitializedCoreModules)
 
 Выключенный через `module.enabled = false` модуль остаётся в этой коллекции. Регистрация, успешная инициализация и активность Unity-компонента учитываются раздельно.
 
-##### `AddCoreModule(CoreModule module)`
-
-##### `AddCoreModule(CoreModule module)`
+##### `AddCoreModule(CoreModule coreModule)`
 
 ```csharp
-public bool AddCoreModule(CoreModule module)
+public bool AddCoreModule(CoreModule coreModule)
 ```
 
 Запрашивает регистрацию модуля.
 
-**Параметры:** `module` — экземпляр `CoreModule`. Null/destroyed-ссылки не принимаются.
+**Параметры:** `coreModule` — экземпляр `CoreModule`. Null/destroyed-ссылки не принимаются.
 
 **Возвращает:** `true`, если запрос принят; `false`, если он отклонён. `true` не гарантирует успешную инициализацию или немедленное изменение коллекции: запрос может быть отложен до конца текущей синхронизации.
 
 **Пример:**
 
 ```csharp
-if (!core.AddCoreModule(checkGround))
-    Debug.LogWarning("Запрос на добавление CheckGround отклонён.");
+if (!core.AddCoreModule(coreCheckGround))
+    Debug.LogWarning("Запрос на добавление CoreCheckGround отклонён.");
 ```
 
 **Пример с проверкой результата инициализации:**
 
 ```csharp
-bool accepted = core.AddCoreModule(actionsController);
+bool accepted = core.AddCoreModule(coreActionsController);
 bool initialized = false;
 
 if (accepted)
 {
     foreach (CoreModule module in core.InitializedCoreModules)
     {
-        if (module == actionsController)
+        if (module == coreActionsController)
         {
             initialized = true;
             break;
@@ -146,37 +144,37 @@ if (accepted)
 }
 ```
 
-Вызов разрешён только в состоянии `Running`. Уже зарегистрированный модуль и повторный ожидающий запрос на добавление отклоняются. Если `Initialize()` возвращает `false` или выбрасывает исключение, модуль удаляется из реестра, а `Deinitialize()` не вызывается: частичную очистку должна выполнить сама реализация `Initialize()`.
+Вызов разрешён только в состоянии `Running`. Уже зарегистрированный модуль и повторный ожидающий запрос на добавление отклоняются. Если `InitializeCoreModule()` возвращает `false` или выбрасывает исключение, модуль удаляется из реестра, а `DeinitializeCoreModule()` не вызывается: частичную очистку должна выполнить сама реализация `InitializeCoreModule()`.
 
-##### `RemoveCoreModule(CoreModule module)`
+##### `RemoveCoreModule(CoreModule coreModule)`
 
 ```csharp
-public bool RemoveCoreModule(CoreModule module)
+public bool RemoveCoreModule(CoreModule coreModule)
 ```
 
 Запрашивает удаление зарегистрированного модуля.
 
-**Параметры:** `module` — модуль, который требуется отключить от ядра.
+**Параметры:** `coreModule` — модуль, который требуется отключить от ядра.
 
 **Возвращает:** `true`, если запрос принят; `false`, если запрос отклонён. При отложенном удалении `true` означает только принятие запроса.
 
 **Пример:**
 
 ```csharp
-if (!core.RemoveCoreModule(checkGround))
-    Debug.LogWarning("Запрос удаления CheckGround отклонён.");
+if (!core.RemoveCoreModule(coreCheckGround))
+    Debug.LogWarning("Запрос удаления CoreCheckGround отклонён.");
 ```
 
-Вызов разрешён только в состоянии `Running`. Метод не уничтожает Unity-компонент и не вызывает `Destroy()`. Успешно инициализированный модуль при обработке запроса проходит `Deinitialize()`.
+Вызов разрешён только в состоянии `Running`. Метод не уничтожает Unity-компонент и не вызывает `Destroy()`. Успешно инициализированный модуль при обработке запроса проходит `DeinitializeCoreModule()`.
 
 #### Поведение и ограничения
 
 - Запросы Add/Remove, поступающие во время синхронизации, помещаются в типизированную FIFO-очередь. Обработка не прерывается после первой операции.
 - Если контроллер перешёл в `Suspended` до обработки отложенного публичного запроса, этот запрос отменяется. Внутреннее уведомление об уничтожении обрабатывается и в приостановленном состоянии.
-- Исключения из `Initialize()` и `Deinitialize()` логируются. Ошибка одного модуля не прерывает обработку остальных.
+- Исключения из `InitializeCoreModule()` и `DeinitializeCoreModule()` логируются. Ошибка одного модуля не прерывает обработку остальных.
 - Повторный вход в lifecycle-переход не продолжает устаревший проход: контроллер проверяет версию перехода после пользовательских callback-ов.
 - `OnValidate()` предупреждает о null/Missing-ссылках и повторяющихся ссылках. Runtime-синхронизация дополнительно очищает список от таких записей.
-- Производные модули не должны скрывать Unity-callback-и `OnEnable()`, `OnDisable()` и `OnDestroy()` базового `CoreModule`. Для пользовательской логики активности предназначены `OnModuleEnabled()` и `OnModuleDisabled()`.
+- Производные модули не должны скрывать Unity-callback-и `OnEnable()`, `OnDisable()` и `OnDestroy()` базового `CoreModule`. Для пользовательской логики активности предназначены `OnCoreModuleEnabled()` и `OnCoreModuleDisabled()`.
 
 **Tags:** `#core #controller #module-lifecycle`
 
@@ -191,15 +189,15 @@ if (!core.RemoveCoreModule(checkGround))
 
 #### Public API
 
-##### `Initialize(CoreController core)`
+##### `InitializeCoreModule(CoreController coreController)`
 
 **Сигнатура:**
 
 ```csharp
 public interface ICoreModule
 {
-    bool Initialize(CoreController core);
-    void Deinitialize();
+    bool InitializeCoreModule(CoreController coreController);
+    void DeinitializeCoreModule();
 }
 ```
 
@@ -209,14 +207,14 @@ public interface ICoreModule
 - `true` — модуль успешно инициализирован;
 - `false` — инициализация не состоялась.
 
-Если метод возвращает `false` или выбрасывает исключение, модуль не включается в `InitializedCoreModules` и `Deinitialize()` для этого неуспешного цикла не вызывается. Частично созданные ресурсы необходимо откатить внутри `Initialize()` до возврата или выброса исключения.
+Если метод возвращает `false` или выбрасывает исключение, модуль не включается в `InitializedCoreModules` и `DeinitializeCoreModule()` для этого неуспешного цикла не вызывается. Частично созданные ресурсы необходимо откатить внутри `InitializeCoreModule()` до возврата или выброса исключения.
 
-##### `Deinitialize()`
+##### `DeinitializeCoreModule()`
 
 **Сигнатура:**
 
 ```csharp
-void Deinitialize();
+void DeinitializeCoreModule();
 ```
 
 Освобождает состояние и ресурсы успешного цикла инициализации. В штатном сценарии вызывается базовым `CoreModule` не более одного раза за цикл.
@@ -224,9 +222,9 @@ void Deinitialize();
 **Пример:**
 
 ```csharp
-public override void Deinitialize()
+public override void DeinitializeCoreModule()
 {
-    _core = null;
+    _coreController = null;
 }
 ```
 
@@ -248,58 +246,57 @@ public override void Deinitialize()
 Каждый производный класс обязан реализовать:
 
 ```csharp
-public abstract bool Initialize(CoreController core);
-public abstract void Deinitialize();
+public abstract bool InitializeCoreModule(CoreController coreController);
+public abstract void DeinitializeCoreModule();
 ```
 
-Базовый класс помечает модуль успешно инициализированным только после того, как `Initialize()` вернул `true`. Если инициализация не удалась, `Deinitialize()` не вызывается. Для успешного цикла базовый класс гарантирует не более одного вызова `Deinitialize()`, даже если очистка инициирует повторные lifecycle-callback-и.
+Базовый класс помечает модуль успешно инициализированным только после того, как `InitializeCoreModule()` вернул `true`. Если инициализация не удалась, `DeinitializeCoreModule()` не вызывается. Для успешного цикла базовый класс гарантирует не более одного вызова `DeinitializeCoreModule()`, даже если очистка инициирует повторные lifecycle-callback-и.
 
 Для реакции на активность компонента доступны защищённые hooks:
 
 ```csharp
-protected virtual void OnModuleEnabled();
-protected virtual void OnModuleDisabled();
+protected virtual void OnCoreModuleEnabled();
+protected virtual void OnCoreModuleDisabled();
 ```
 
-- `OnModuleEnabled()` вызывается после успешной инициализации, когда компонент включён, активен в иерархии и контроллер находится в `Running`.
-- `OnModuleDisabled()` вызывается при выключении активного модуля, приостановке ядра или деинициализации.
-- Обычное выключение компонента не вызывает `Deinitialize()` и не удаляет модуль из `InitializedCoreModules`.
+- `OnCoreModuleEnabled()` вызывается после успешной инициализации, когда компонент включён, активен в иерархии и контроллер находится в `Running`.
+- `OnCoreModuleDisabled()` вызывается при выключении активного модуля, приостановке ядра или деинициализации.
+- Обычное выключение компонента не вызывает `DeinitializeCoreModule()` и не удаляет модуль из `InitializedCoreModules`.
 
-Базовый класс самостоятельно реализует Unity-callback-и `OnEnable()`, `OnDisable()` и `OnDestroy()`. Производные классы не должны объявлять методы с этими именами: иначе они могут скрыть централизованную обработку жизненного цикла. Используйте `OnModuleEnabled()` и `OnModuleDisabled()`.
+Базовый класс самостоятельно реализует Unity-callback-и `OnEnable()`, `OnDisable()` и `OnDestroy()`. Производные классы не должны объявлять методы с этими именами: иначе они могут скрыть централизованную обработку жизненного цикла. Используйте `OnCoreModuleEnabled()` и `OnCoreModuleDisabled()`.
 
 **Пример реализации:**
 
 ```csharp
-public sealed class ExampleModule : CoreModule
+public sealed class ExampleCoreModule : CoreModule
 {
-    private CoreController _core;
+    private CoreController _coreController;
 
-    public override bool Initialize(CoreController core)
+    public override bool InitializeCoreModule(CoreController coreController)
     {
-        if (!core || !core.CoreRigidbody)
+        if (!coreController || !coreController.CoreRigidbody)
             return false;
 
-        _core = core;
+        _coreController = coreController;
         return true;
     }
 
-    public override void Deinitialize()
+    public override void DeinitializeCoreModule()
     {
-        _core = null;
+        _coreController = null;
     }
 
-    protected override void OnModuleEnabled()
+    protected override void OnCoreModuleEnabled()
     {
         // Включить пользовательскую активную логику.
     }
 
-    protected override void OnModuleDisabled()
+    protected override void OnCoreModuleDisabled()
     {
         // Приостановить логику, не очищая ресурсы всего цикла.
     }
 
-    public override void Deinitialize() => _core = null;
-}
+    }
 ```
 
 **Tags:** `#core #module-base`
@@ -361,8 +358,8 @@ bool valid = uninitialized.IsValid; // false
 Все поля — `public static readonly ActionId`. Каталог задаёт только идентификаторы и не реализует сами действия.
 
 ```csharp
-permissions.BlockAction(MovementActions.Run, "Stamina");
-actions.AddAction(MovementActions.Jump, "PlayerMovement");
+coreActionsPermissionsController.BlockAction(MovementActions.Run, "Stamina");
+coreActionsController.AddAction(MovementActions.Jump, "PlayerMovement");
 ```
 
 **Tags:** `#core #action-catalog`
@@ -371,13 +368,13 @@ actions.AddAction(MovementActions.Jump, "PlayerMovement");
 
 Все перечисленные компоненты наследуются от `CoreModule`.
 
-### CheckGround
+### CoreCheckGround
 
 Проверяет пересечение сферы с объектами выбранных слоёв и публикует результат в `IsGrounded`.
 
-**Исходный файл:** [`Assets/Scripts/Core/CoreModules/CheckGround.cs`](Assets/Scripts/Core/CoreModules/CheckGround.cs)  
+**Исходный файл:** [`Assets/Scripts/Core/CoreModules/CoreCheckGround.cs`](Assets/Scripts/Core/CoreModules/CoreCheckGround.cs)  
 **Namespace:** `Core.CoreModules`  
-**Тип:** `public class CheckGround : CoreModule`
+**Тип:** `public class CoreCheckGround : CoreModule`
 
 #### Настройки Inspector
 
@@ -394,7 +391,7 @@ actions.AddAction(MovementActions.Jump, "PlayerMovement");
 В каждом `FixedUpdate()`, пока модуль инициализирован, выполняется `Physics.CheckSphere()`. Центр сферы:
 
 ```csharp
-_rigidbody.position +
+_coreRigidbody.position +
     Vector3.up * (groundCheckRadius + groundCheckVerticalOffset)
 ```
 
@@ -403,81 +400,81 @@ _rigidbody.position +
 #### Public API
 
 - `bool IsGrounded { get; private set; }` — результат последней проверки; до первого FixedUpdate после инициализации значение по умолчанию `false`.
-- `Initialize(CoreController core)` — проверяет ненулевую маску, CoreController и его Rigidbody; возвращает `false`, если обязательная зависимость отсутствует.
-- `Deinitialize()` — очищает ссылки на Rigidbody и CoreController и сбрасывает внутренний флаг инициализации.
+- `InitializeCoreModule(CoreController coreController)` — проверяет ненулевую маску, CoreController и его Rigidbody; возвращает `false`, если обязательная зависимость отсутствует.
+- `DeinitializeCoreModule()` — очищает ссылки на Rigidbody и CoreController и сбрасывает внутренний флаг инициализации.
 
 Методы жизненного цикла обычно вызывает ядро, а не пользовательский код напрямую.
 
 **Tags:** `#core-modules #ground-check #physics`
 
-### ActionsController
+### CoreActionsController
 
 Реестр зарегистрированных действий и их авторов. Одно действие может иметь несколько авторов; запись действия удаляется после удаления последнего автора.
 
-**Исходный файл:** [`Assets/Scripts/Core/CoreModules/ActionsController.cs`](Assets/Scripts/Core/CoreModules/ActionsController.cs)  
+**Исходный файл:** [`Assets/Scripts/Core/CoreModules/CoreActionsController.cs`](Assets/Scripts/Core/CoreModules/CoreActionsController.cs)  
 **Namespace:** `Core.CoreModules`  
-**Тип:** `public class ActionsController : CoreModule`
+**Тип:** `public class CoreActionsController : CoreModule`
 
 #### Public API
 
 - `IReadOnlyCollection<ActionId> CurrentActions { get; }` — ключи зарегистрированных действий. Возвращается представление ключей внутреннего словаря, а не копия.
 - `void AddAction(ActionId actionId, string authorId)` — регистрирует действие за автором.
 - `void RemoveAction(ActionId actionId, string authorId)` — снимает регистрацию действия с автора; удаляет действие из реестра, когда авторов больше нет.
-- `Initialize(CoreController core)` / `Deinitialize()` — методы жизненного цикла CoreModule.
+- `InitializeCoreModule(CoreController coreController)` / `DeinitializeCoreModule()` — методы жизненного цикла CoreModule.
 
 Для AddAction/RemoveAction требуется успешная инициализация модуля, валидный ActionId и непустой authorId. При некорректных аргументах, неизвестном действии/авторе или вызове до инициализации операция игнорируется с предупреждением. Повторная регистрация одного автора не создаёт дубликат.
 
 ```csharp
-actions.AddAction(MovementActions.Jump, "PlayerMovement");
-bool registered = actions.CurrentActions.Contains(MovementActions.Jump);
-actions.RemoveAction(MovementActions.Jump, "PlayerMovement");
+coreActionsController.AddAction(MovementActions.Jump, "PlayerMovement");
+bool registered = coreActionsController.CurrentActions.Contains(MovementActions.Jump);
+coreActionsController.RemoveAction(MovementActions.Jump, "PlayerMovement");
 ```
 
-`Initialize` возвращает `false` при null CoreController, иначе сохраняет ссылку и включает API. `Deinitialize` сбрасывает ссылку и флаг инициализации.
+`InitializeCoreModule` возвращает `false`, если `CoreController` равен `null`; в противном случае устанавливает флаг инициализации. `DeinitializeCoreModule` сбрасывает этот флаг.
 
 **Tags:** `#core-modules #actions #registry`
 
-### ActionsPermissionsController
+### CoreActionsPermissionsController
 
 Управляет доступностью действий с помощью идентификаторов блокировщиков. Действие разрешено, пока для него не зарегистрирован ни один блокировщик.
 
-**Исходный файл:** [`Assets/Scripts/Core/CoreModules/ActionsPermissionsController.cs`](Assets/Scripts/Core/CoreModules/ActionsPermissionsController.cs)  
+**Исходный файл:** [`Assets/Scripts/Core/CoreModules/CoreActionsPermissionsController.cs`](Assets/Scripts/Core/CoreModules/CoreActionsPermissionsController.cs)  
 **Namespace:** `Core.CoreModules`  
-**Тип:** `public class ActionsPermissionsController : CoreModule`
+**Тип:** `public class CoreActionsPermissionsController : CoreModule`
 
 #### Public API
 
 - `bool CanPerform(ActionId action)` — возвращает `false` для невалидного ActionId; для валидного — `true`, если нет блокировщиков. Не требует инициализации.
 - `void BlockAction(ActionId action, string blockerId)` — добавляет блокировщик. Требуются успешная инициализация, валидный ActionId и непустой blockerId.
 - `void UnblockAction(ActionId action, string blockerId)` — удаляет блокировщик; когда блокировщиков не остаётся, действие становится доступным.
-- `Initialize(CoreController core)` / `Deinitialize()` — методы жизненного цикла CoreModule.
+- `InitializeCoreModule(CoreController coreController)` / `DeinitializeCoreModule()` — методы жизненного цикла CoreModule.
 
-Повторная блокировка одним blockerId не создаёт дубликат. Некорректные аргументы, неизвестный блокировщик или вызов Block/Unblock до инициализации приводят к предупреждению; методы ничего не возвращают. Текущая реализация не очищает словарь блокировок при Deinitialize.
+Повторная блокировка одним blockerId не создаёт дубликат. Некорректные аргументы, неизвестный блокировщик или вызов Block/Unblock до инициализации приводят к предупреждению; методы ничего не возвращают. Текущая реализация не очищает словарь блокировок при DeinitializeCoreModule.
 
 ```csharp
-permissions.BlockAction(MovementActions.Jump, "Stamina");
+coreActionsPermissionsController.BlockAction(MovementActions.Jump, "Stamina");
 
-if (permissions.CanPerform(MovementActions.Jump))
+if (coreActionsPermissionsController.CanPerform(MovementActions.Jump))
     Debug.Log("Jump is allowed");
 
-permissions.UnblockAction(MovementActions.Jump, "Stamina");
+coreActionsPermissionsController.UnblockAction(MovementActions.Jump, "Stamina");
 ```
 
 **Tags:** `#core-modules #actions #permissions`
 
 ## GameModules
 
-На коммите, указанном в начале документа, классы GameModules в репозитории отсутствуют. Раздел сохранён как архитектурная категория для будущих игровых систем; публичный API здесь пока не описывается.
+В текущей версии репозитория классы GameModules отсутствуют. Раздел сохранён как архитектурная категория для будущих игровых систем; публичный API здесь пока не описывается.
 
 ## Общие замечания
 
 - Для подключения через `CoreController` модуль должен наследоваться от `CoreModule`. Произвольный `MonoBehaviour`, который только реализует `ICoreModule`, штатными методами `AddCoreModule()` и `RemoveCoreModule()` не принимается.
 - `CoreModules` показывает компоненты из списка ядра, а `InitializedCoreModules` — только те, чья инициализация завершилась успешно.
-- `Initialize()` должен возвращать `true` только после успешной подготовки модуля. При `false` или исключении `Deinitialize()` не вызывается; частичную очистку выполняет сам модуль.
-- `Deinitialize()` вызывается только для успешно инициализированного цикла и не более одного раза.
-- `ActionsController` отвечает за регистрацию действий и авторов. `ActionsPermissionsController` отвечает за блокировки выполнения. Это независимые модули.
+- `InitializeCoreModule()` должен возвращать `true` только после успешной подготовки модуля. При `false` или исключении `DeinitializeCoreModule()` не вызывается; частичную очистку выполняет сам модуль.
+- `DeinitializeCoreModule()` вызывается только для успешно инициализированного цикла и не более одного раза.
+- `CoreActionsController` отвечает за регистрацию действий и авторов. `CoreActionsPermissionsController` отвечает за блокировки выполнения. Это независимые модули.
 - `ActionId` можно создать через `default`, несмотря на проверки в конструкторе. Перед регистрацией и блокировкой проверяйте `IsValid`.
-- `CheckGround.IsGrounded` обновляется в `FixedUpdate()`, поэтому в других методах Unity читается результат последней выполненной физической проверки.
+- `CoreCheckGround.IsGrounded` обновляется в `FixedUpdate()`, поэтому в других методах Unity читается результат последней выполненной физической проверки.
 - Уничтожением модулей занимается базовый `CoreModule`; встроенным производным модулям не требуется вручную вызывать `RemoveCoreModule()` из `OnDestroy()`.
 
 ---

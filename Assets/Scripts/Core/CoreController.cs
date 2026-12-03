@@ -3,33 +3,35 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace Core
 {
     public class CoreController : MonoBehaviour
     {
         [SerializeField] private List<CoreModule> coreModules = new List<CoreModule>();
-        [SerializeField] private Rigidbody rigidbody;
+        [FormerlySerializedAs("rigidbody")]
+        [SerializeField] private Rigidbody coreRigidbody;
 
         private readonly List<CoreModule> _initializedCoreModules = new List<CoreModule>();
         private ReadOnlyCollection<CoreModule> _coreModulesView;
         private ReadOnlyCollection<CoreModule> _initializedCoreModulesView;
 
-        private readonly Queue<ModuleOperation> _moduleOperations = new Queue<ModuleOperation>();
-        private readonly Dictionary<CoreModule, bool> _enabledBeforeSuspend =
+        private readonly Queue<CoreModuleOperation> _coreModuleOperations = new Queue<CoreModuleOperation>();
+        private readonly Dictionary<CoreModule, bool> _coreModuleEnabledStatesBeforeSuspend =
             new Dictionary<CoreModule, bool>(CoreModuleReferenceComparer.Instance);
 
-        private ControllerState _state = ControllerState.Uninitialized;
-        private bool _isPrepared;
-        private bool _isSynchronizing;
+        private CoreControllerState _coreControllerState = CoreControllerState.Uninitialized;
+        private bool _isCoreControllerPrepared;
+        private bool _isSynchronizingCoreModuleOperations;
         private bool _isInitializingCoreModules;
-        private bool _initialInitializationCompleted;
-        private int _lifecycleVersion;
+        private bool _initialCoreModuleInitializationCompleted;
+        private int _coreControllerLifecycleVersion;
 
-        public Rigidbody CoreRigidbody => rigidbody;
+        public Rigidbody CoreRigidbody => coreRigidbody;
 
 
-        internal bool CanActivateModules => _state == ControllerState.Running;
+        internal bool CanActivateCoreModules => _coreControllerState == CoreControllerState.Running;
         
         public IReadOnlyCollection<CoreModule> CoreModules
         {
@@ -57,88 +59,88 @@ namespace Core
 
         private void Awake()
         {
-            _isPrepared = GetComponents();
+            _isCoreControllerPrepared = ResolveCoreDependencies();
             
-            if (!_isPrepared)
+            if (!_isCoreControllerPrepared)
                 enabled = false;
         }
 
         private void OnEnable()
         {
-            if (_state == ControllerState.Destroying)
+            if (_coreControllerState == CoreControllerState.Destroying)
                 return;
 
-            if (_state == ControllerState.Uninitialized)
+            if (_coreControllerState == CoreControllerState.Uninitialized)
             {
-                if (!_isPrepared)
+                if (!_isCoreControllerPrepared)
                 {
-                    _isPrepared = GetComponents();
-                    if (!_isPrepared)
+                    _isCoreControllerPrepared = ResolveCoreDependencies();
+                    if (!_isCoreControllerPrepared)
                     {
                         enabled = false;
                         return;
                     }
                 }
 
-                _state = ControllerState.Running;
+                _coreControllerState = CoreControllerState.Running;
                 InitializeCoreModules();
                 return;
             }
 
-            if (_state != ControllerState.Suspended)
+            if (_coreControllerState != CoreControllerState.Suspended)
                 return;
 
-            ResumeModules();
+            ResumeCoreModules();
             
-            if (_state == ControllerState.Running && !_initialInitializationCompleted)
+            if (_coreControllerState == CoreControllerState.Running && !_initialCoreModuleInitializationCompleted)
                 InitializeCoreModules();
         }
 
         private void OnDisable()
         {
-            if (_state != ControllerState.Running)
+            if (_coreControllerState != CoreControllerState.Running)
                 return;
 
-            SuspendModules();
+            SuspendCoreModules();
         }
 
         private void OnDestroy()
         {
-            if (_state == ControllerState.Destroying)
+            if (_coreControllerState == CoreControllerState.Destroying)
                 return;
 
-            _state = ControllerState.Destroying;
-            _lifecycleVersion++;
-            _moduleOperations.Clear();
-            _enabledBeforeSuspend.Clear();
+            _coreControllerState = CoreControllerState.Destroying;
+            _coreControllerLifecycleVersion++;
+            _coreModuleOperations.Clear();
+            _coreModuleEnabledStatesBeforeSuspend.Clear();
 
-            bool wasSynchronizing = _isSynchronizing;
-            _isSynchronizing = true;
+            bool wasSynchronizing = _isSynchronizingCoreModuleOperations;
+            _isSynchronizingCoreModuleOperations = true;
 
             try
             {
-                var initializedModules = _initializedCoreModules.ToArray();
-                foreach (var module in initializedModules)
-                    DeinitializeAndDetach(module);
+                var initializedCoreModules = _initializedCoreModules.ToArray();
+                foreach (var coreModule in initializedCoreModules)
+                    DeinitializeAndDetachCoreModule(coreModule);
                 
-                var registeredModules = coreModules.ToArray();
-                foreach (var module in registeredModules)
-                    DeinitializeAndDetach(module);
+                var registeredCoreModules = coreModules.ToArray();
+                foreach (var coreModule in registeredCoreModules)
+                    DeinitializeAndDetachCoreModule(coreModule);
                 
-                while (_moduleOperations.Count > 0)
+                while (_coreModuleOperations.Count > 0)
                 {
-                    var operation = _moduleOperations.Dequeue();
-                    if (operation.Type == ModuleOperationType.Destroyed)
-                        ProcessDestroyedModule(operation.Module);
+                    var coreModuleOperation = _coreModuleOperations.Dequeue();
+                    if (coreModuleOperation.OperationType == CoreModuleOperationType.Destroyed)
+                        ProcessDestroyedCoreModule(coreModuleOperation.CoreModule);
                 }
             }
             finally
             {
                 _initializedCoreModules.Clear();
                 coreModules.Clear();
-                _enabledBeforeSuspend.Clear();
-                _moduleOperations.Clear();
-                _isSynchronizing = wasSynchronizing;
+                _coreModuleEnabledStatesBeforeSuspend.Clear();
+                _coreModuleOperations.Clear();
+                _isSynchronizingCoreModuleOperations = wasSynchronizing;
             }
         }
 
@@ -147,11 +149,11 @@ namespace Core
             if (coreModules == null)
                 return;
 
-            var processedModules = new HashSet<CoreModule>(CoreModuleReferenceComparer.Instance);
+            var processedCoreModules = new HashSet<CoreModule>(CoreModuleReferenceComparer.Instance);
 
-            foreach (var module in coreModules)
+            foreach (var coreModule in coreModules)
             {
-                if (!module)
+                if (!coreModule)
                 {
                     Debug.LogWarning(
                         "CoreController contains a missing or null CoreModule reference. Remove it from the Inspector.",
@@ -159,10 +161,10 @@ namespace Core
                     continue;
                 }
 
-                if (!processedModules.Add(module))
+                if (!processedCoreModules.Add(coreModule))
                 {
                     Debug.LogWarning(
-                        $"CoreController contains duplicate reference to module {module}.",
+                        $"CoreController contains duplicate reference to CoreModule {coreModule}.",
                         this);
                 }
             }
@@ -170,100 +172,100 @@ namespace Core
 
         #endregion
 
-        #region Controller Lifecycle
+        #region CoreController Lifecycle
 
-        private void SuspendModules()
+        private void SuspendCoreModules()
         {
-            _state = ControllerState.Suspended;
-            int lifecycleVersion = ++_lifecycleVersion;
+            _coreControllerState = CoreControllerState.Suspended;
+            int coreControllerLifecycleVersion = ++_coreControllerLifecycleVersion;
 
-            bool wasSynchronizing = _isSynchronizing;
-            _isSynchronizing = true;
+            bool wasSynchronizing = _isSynchronizingCoreModuleOperations;
+            _isSynchronizingCoreModuleOperations = true;
 
             try
             {
-                var modules = coreModules.ToArray();
+                var coreModulesSnapshot = coreModules.ToArray();
                 
-                foreach (var module in modules)
+                foreach (var coreModule in coreModulesSnapshot)
                 {
-                    if (!module)
+                    if (!coreModule)
                         continue;
 
-                    if (!_enabledBeforeSuspend.ContainsKey(module))
+                    if (!_coreModuleEnabledStatesBeforeSuspend.ContainsKey(coreModule))
                     {
-                        _enabledBeforeSuspend.Add(module, module.enabled);
+                        _coreModuleEnabledStatesBeforeSuspend.Add(coreModule, coreModule.enabled);
                     }
-                    else if (!module.IsBlockedByCore)
+                    else if (!coreModule.IsBlockedByCoreController)
                     {
-                        _enabledBeforeSuspend[module] = module.enabled;
+                        _coreModuleEnabledStatesBeforeSuspend[coreModule] = coreModule.enabled;
                     }
                 }
                 
-                foreach (var module in modules)
+                foreach (var coreModule in coreModulesSnapshot)
                 {
-                    if (_state != ControllerState.Suspended || _lifecycleVersion != lifecycleVersion)
+                    if (_coreControllerState != CoreControllerState.Suspended || _coreControllerLifecycleVersion != coreControllerLifecycleVersion)
                         break;
 
-                    if (module)
-                        module.SetCoreBlocked(true);
+                    if (coreModule)
+                        coreModule.SetCoreModuleBlocked(true);
                 }
             }
             finally
             {
-                _isSynchronizing = wasSynchronizing;
+                _isSynchronizingCoreModuleOperations = wasSynchronizing;
             }
 
             if (!wasSynchronizing)
-                ProcessPendingModuleOperations();
+                ProcessPendingCoreModuleOperations();
         }
 
-        private void ResumeModules()
+        private void ResumeCoreModules()
         {
-            bool wasSynchronizing = _isSynchronizing;
-            _isSynchronizing = true;
+            bool wasSynchronizing = _isSynchronizingCoreModuleOperations;
+            _isSynchronizingCoreModuleOperations = true;
 
-            _state = ControllerState.Running;
-            int lifecycleVersion = ++_lifecycleVersion;
+            _coreControllerState = CoreControllerState.Running;
+            int coreControllerLifecycleVersion = ++_coreControllerLifecycleVersion;
 
             try
             {
-                var suspendedModules =
-                    new List<KeyValuePair<CoreModule, bool>>(_enabledBeforeSuspend);
+                var suspendedCoreModules =
+                    new List<KeyValuePair<CoreModule, bool>>(_coreModuleEnabledStatesBeforeSuspend);
 
-                foreach (var entry in suspendedModules)
+                foreach (var entry in suspendedCoreModules)
                 {
-                    if (_state != ControllerState.Running || _lifecycleVersion != lifecycleVersion)
+                    if (_coreControllerState != CoreControllerState.Running || _coreControllerLifecycleVersion != coreControllerLifecycleVersion)
                         break;
 
-                    var module = entry.Key;
-                    if (!module)
+                    var coreModule = entry.Key;
+                    if (!coreModule)
                         continue;
                     
-                    module.SetCoreBlocked(false);
-                    if (_state != ControllerState.Running || _lifecycleVersion != lifecycleVersion)
+                    coreModule.SetCoreModuleBlocked(false);
+                    if (_coreControllerState != CoreControllerState.Running || _coreControllerLifecycleVersion != coreControllerLifecycleVersion)
                         break;
 
-                    module.enabled = entry.Value;
+                    coreModule.enabled = entry.Value;
                 }
 
-                if (_state == ControllerState.Running && _lifecycleVersion == lifecycleVersion)
-                    _enabledBeforeSuspend.Clear();
+                if (_coreControllerState == CoreControllerState.Running && _coreControllerLifecycleVersion == coreControllerLifecycleVersion)
+                    _coreModuleEnabledStatesBeforeSuspend.Clear();
             }
             finally
             {
-                _isSynchronizing = wasSynchronizing;
+                _isSynchronizingCoreModuleOperations = wasSynchronizing;
             }
 
             if (!wasSynchronizing)
-                ProcessPendingModuleOperations();
+                ProcessPendingCoreModuleOperations();
         }
 
-        private bool GetComponents()
+        private bool ResolveCoreDependencies()
         {
-            if (!rigidbody)
-                rigidbody = GetComponent<Rigidbody>();
+            if (!coreRigidbody)
+                coreRigidbody = GetComponent<Rigidbody>();
 
-            if (rigidbody)
+            if (coreRigidbody)
                 return true;
 
             Debug.LogError(
@@ -274,79 +276,79 @@ namespace Core
 
         #endregion
 
-        #region Module Initialization
+        #region CoreModule Initialization
 
         private void InitializeCoreModules()
         {
-            if (_isInitializingCoreModules || _state != ControllerState.Running)
+            if (_isInitializingCoreModules || _coreControllerState != CoreControllerState.Running)
             {
                 return;
             }
 
-            bool wasSynchronizing = _isSynchronizing;
-            _isSynchronizing = true;
+            bool wasSynchronizing = _isSynchronizingCoreModuleOperations;
+            _isSynchronizingCoreModuleOperations = true;
             _isInitializingCoreModules = true;
 
             bool completed = false;
 
             try
             {
-                SanitizeRegisteredModules();
+                SanitizeRegisteredCoreModules();
                 
-                var modules = coreModules.ToArray();
+                var coreModulesSnapshot = coreModules.ToArray();
 
-                foreach (var module in modules)
+                foreach (var coreModule in coreModulesSnapshot)
                 {
-                    if (_state != ControllerState.Running)
+                    if (_coreControllerState != CoreControllerState.Running)
                         break;
 
-                    if (!module || ContainsReference(_initializedCoreModules, module))
+                    if (!coreModule || ContainsCoreModuleReference(_initializedCoreModules, coreModule))
                         continue;
 
-                    if (!module.TryInitialize(this))
+                    if (!coreModule.TryInitializeCoreModule(this))
                     {
                         Debug.LogWarning(
-                            $"Module {module} could not be initialized and will be removed from CoreController.",
+                            $"CoreModule {coreModule} could not be initialized and will be removed from CoreController.",
                             this);
-                        RemoveReference(coreModules, module);
-                        module.DetachFromCore(this);
+                        RemoveCoreModuleReference(coreModules, coreModule);
+                        coreModule.DetachFromCoreController(this);
                         continue;
                     }
                     
-                    if (_state == ControllerState.Destroying || !module)
+                    if (_coreControllerState == CoreControllerState.Destroying || !coreModule)
                     {
-                        RemoveReference(coreModules, module);
-                        DeinitializeAndDetach(module);
+                        RemoveCoreModuleReference(coreModules, coreModule);
+                        DeinitializeAndDetachCoreModule(coreModule);
                         break;
                     }
 
-                    AddReference(_initializedCoreModules, module);
-                    module.OnCoreInitializationCompleted();
+                    AddCoreModuleReference(_initializedCoreModules, coreModule);
+                    coreModule.OnCoreModuleInitializationCompleted();
                 }
 
-                completed = _state == ControllerState.Running;
+                completed = _coreControllerState == CoreControllerState.Running;
             }
             finally
             {
                 if (completed)
-                    _initialInitializationCompleted = true;
+                    _initialCoreModuleInitializationCompleted = true;
 
                 _isInitializingCoreModules = false;
-                _isSynchronizing = wasSynchronizing;
+                _isSynchronizingCoreModuleOperations = wasSynchronizing;
             }
 
             if (!wasSynchronizing)
-                ProcessPendingModuleOperations();
+                ProcessPendingCoreModuleOperations();
         }
 
-        private void SanitizeRegisteredModules()
+        private void SanitizeRegisteredCoreModules()
         {
-            var uniqueModules = new List<CoreModule>();
-            var seenModules = new HashSet<CoreModule>(CoreModuleReferenceComparer.Instance);
+            var uniqueCoreModules = new List<CoreModule>();
+            var seenCoreModules = new HashSet<CoreModule>(CoreModuleReferenceComparer.Instance);
 
-            foreach (var module in coreModules)
+            foreach (var coreModule in coreModules)
             {
-                if (!module)
+                if (!coreModule)
                 {
                     Debug.LogWarning(
                         "A missing or null CoreModule reference was removed from CoreController.",
@@ -354,318 +356,319 @@ namespace Core
                     continue;
                 }
 
-                if (!seenModules.Add(module))
+                if (!seenCoreModules.Add(coreModule))
                 {
                     Debug.LogWarning(
-                        $"Duplicate CoreModule reference {module} was removed from CoreController.",
+                        $"Duplicate CoreModule reference {coreModule} was removed from CoreController.",
                         this);
                     continue;
                 }
 
-                uniqueModules.Add(module);
+                uniqueCoreModules.Add(coreModule);
             }
 
             coreModules.Clear();
-            coreModules.AddRange(uniqueModules);
+            coreModules.AddRange(uniqueCoreModules);
         }
 
         #endregion
 
-        #region Public Modules API
+        #region Public CoreModules API
         
-        public bool AddCoreModule(CoreModule module)
+        public bool AddCoreModule(CoreModule coreModule)
         {
-            if (_state != ControllerState.Running)
+            if (_coreControllerState != CoreControllerState.Running)
             {
                 Debug.LogWarning("CoreModule cannot be added unless CoreController is Running.", this);
                 return false;
             }
 
-            if (!module)
+            if (!coreModule)
             {
                 Debug.LogWarning("A null or destroyed CoreModule cannot be added.", this);
                 return false;
             }
 
-            bool hasPendingOperation = TryGetLastPendingPublicOperation(module, out var lastOperation);
+            bool hasPendingOperation = TryGetLastPendingPublicCoreModuleOperation(coreModule, out var lastCoreModuleOperation);
 
-            if ((hasPendingOperation && lastOperation == ModuleOperationType.Add) ||
-                (!hasPendingOperation && ContainsReference(coreModules, module)))
+            if ((hasPendingOperation && lastCoreModuleOperation == CoreModuleOperationType.Add) ||
+                (!hasPendingOperation && ContainsCoreModuleReference(coreModules, coreModule)))
             {
-                Debug.LogWarning($"Module {module} is already registered or already queued for addition.", module);
+                Debug.LogWarning($"CoreModule {coreModule} is already registered or already queued for addition.", coreModule);
                 return false;
             }
 
-            _moduleOperations.Enqueue(new ModuleOperation(ModuleOperationType.Add, module));
+            _coreModuleOperations.Enqueue(new CoreModuleOperation(CoreModuleOperationType.Add, coreModule));
 
-            if (!_isSynchronizing)
-                ProcessPendingModuleOperations();
+            if (!_isSynchronizingCoreModuleOperations)
+                ProcessPendingCoreModuleOperations();
 
             return true;
         }
         
-        public bool RemoveCoreModule(CoreModule module)
+        public bool RemoveCoreModule(CoreModule coreModule)
         {
-            if (_state != ControllerState.Running)
+            if (_coreControllerState != CoreControllerState.Running)
             {
                 Debug.LogWarning("CoreModule cannot be removed unless CoreController is Running.", this);
                 return false;
             }
 
-            if (!module)
+            if (!coreModule)
             {
                 Debug.LogWarning("A null or destroyed CoreModule cannot be removed.", this);
                 return false;
             }
 
-            bool hasPendingOperation = TryGetLastPendingPublicOperation(module, out var lastOperation);
+            bool hasPendingOperation = TryGetLastPendingPublicCoreModuleOperation(coreModule, out var lastCoreModuleOperation);
 
-            if ((hasPendingOperation && lastOperation == ModuleOperationType.Remove) ||
-                (!hasPendingOperation && !ContainsReference(coreModules, module)))
+            if ((hasPendingOperation && lastCoreModuleOperation == CoreModuleOperationType.Remove) ||
+                (!hasPendingOperation && !ContainsCoreModuleReference(coreModules, coreModule)))
             {
-                Debug.LogWarning($"Module {module} is not registered or its removal is already queued.", module);
+                Debug.LogWarning($"CoreModule {coreModule} is not registered or its removal is already queued.", coreModule);
                 return false;
             }
 
-            _moduleOperations.Enqueue(new ModuleOperation(ModuleOperationType.Remove, module));
+            _coreModuleOperations.Enqueue(new CoreModuleOperation(CoreModuleOperationType.Remove, coreModule));
 
-            if (!_isSynchronizing)
-                ProcessPendingModuleOperations();
+            if (!_isSynchronizingCoreModuleOperations)
+                ProcessPendingCoreModuleOperations();
 
             return true;
         }
 
         #endregion
 
-        #region Internal Module Notifications
+        #region Internal CoreModule Notifications
         
-        internal void NotifyModuleDestroyed(CoreModule module)
+        internal void NotifyCoreModuleDestroyed(CoreModule coreModule)
         {
-            if (ReferenceEquals(module, null))
+            if (ReferenceEquals(coreModule, null))
                 return;
 
-            if (_state == ControllerState.Destroying && !_isSynchronizing)
+            if (_coreControllerState == CoreControllerState.Destroying && !_isSynchronizingCoreModuleOperations)
             {
-                _isSynchronizing = true;
+                _isSynchronizingCoreModuleOperations = true;
                 try
                 {
-                    ProcessDestroyedModule(module);
+                    ProcessDestroyedCoreModule(coreModule);
                 }
                 finally
                 {
-                    _isSynchronizing = false;
+                    _isSynchronizingCoreModuleOperations = false;
                 }
 
                 return;
             }
 
-            if (_isSynchronizing)
+            if (_isSynchronizingCoreModuleOperations)
             {
-                if (!IsOperationQueued(ModuleOperationType.Destroyed, module))
-                    _moduleOperations.Enqueue(new ModuleOperation(ModuleOperationType.Destroyed, module));
+                if (!IsCoreModuleOperationQueued(CoreModuleOperationType.Destroyed, coreModule))
+                    _coreModuleOperations.Enqueue(new CoreModuleOperation(CoreModuleOperationType.Destroyed, coreModule));
 
                 return;
             }
 
-            _isSynchronizing = true;
+            _isSynchronizingCoreModuleOperations = true;
             try
             {
-                ProcessDestroyedModule(module);
+                ProcessDestroyedCoreModule(coreModule);
             }
             finally
             {
-                _isSynchronizing = false;
+                _isSynchronizingCoreModuleOperations = false;
             }
 
-            ProcessPendingModuleOperations();
+            ProcessPendingCoreModuleOperations();
         }
 
-        private void ProcessPendingModuleOperations()
+        private void ProcessPendingCoreModuleOperations()
         {
-            if (_isSynchronizing || _state == ControllerState.Destroying)
+            if (_isSynchronizingCoreModuleOperations || _coreControllerState == CoreControllerState.Destroying)
                 return;
 
-            _isSynchronizing = true;
+            _isSynchronizingCoreModuleOperations = true;
 
             try
             {
-                while (_moduleOperations.Count > 0)
+                while (_coreModuleOperations.Count > 0)
                 {
-                    var operation = _moduleOperations.Dequeue();
+                    var coreModuleOperation = _coreModuleOperations.Dequeue();
 
-                    if (operation.Type == ModuleOperationType.Destroyed)
+                    if (coreModuleOperation.OperationType == CoreModuleOperationType.Destroyed)
                     {
-                        ProcessDestroyedModule(operation.Module);
+                        ProcessDestroyedCoreModule(coreModuleOperation.CoreModule);
                         continue;
                     }
                     
-                    if (_state != ControllerState.Running)
+                    if (_coreControllerState != CoreControllerState.Running)
                         continue;
 
-                    if (operation.Type == ModuleOperationType.Add)
-                        ProcessAddModule(operation.Module);
-                    else if (operation.Type == ModuleOperationType.Remove)
-                        ProcessRemoveModule(operation.Module);
+                    if (coreModuleOperation.OperationType == CoreModuleOperationType.Add)
+                        ProcessAddCoreModule(coreModuleOperation.CoreModule);
+                    else if (coreModuleOperation.OperationType == CoreModuleOperationType.Remove)
+                        ProcessRemoveCoreModule(coreModuleOperation.CoreModule);
                 }
             }
             finally
             {
-                _isSynchronizing = false;
+                _isSynchronizingCoreModuleOperations = false;
             }
         }
 
-        private void ProcessAddModule(CoreModule module)
+        private void ProcessAddCoreModule(CoreModule coreModule)
         {
-            if (!module || ContainsReference(coreModules, module))
+            if (!coreModule || ContainsCoreModuleReference(coreModules, coreModule))
                 return;
 
-            coreModules.Add(module);
+            coreModules.Add(coreModule);
 
-            if (!module.TryInitialize(this))
+            if (!coreModule.TryInitializeCoreModule(this))
             {
-                RemoveReference(coreModules, module);
-                module.DetachFromCore(this);
-                Debug.LogWarning($"Module {module} was not registered because initialization failed.", this);
+                RemoveCoreModuleReference(coreModules, coreModule);
+                coreModule.DetachFromCoreController(this);
+                Debug.LogWarning($"CoreModule {coreModule} was not registered because initialization failed.", this);
                 return;
             }
 
-            if (_state == ControllerState.Destroying || !module)
+            if (_coreControllerState == CoreControllerState.Destroying || !coreModule)
             {
-                RemoveReference(coreModules, module);
-                DeinitializeAndDetach(module);
+                RemoveCoreModuleReference(coreModules, coreModule);
+                DeinitializeAndDetachCoreModule(coreModule);
                 return;
             }
 
-            AddReference(_initializedCoreModules, module);
-            module.OnCoreInitializationCompleted();
+            AddCoreModuleReference(_initializedCoreModules, coreModule);
+            coreModule.OnCoreModuleInitializationCompleted();
         }
 
-        private void ProcessRemoveModule(CoreModule module)
+        private void ProcessRemoveCoreModule(CoreModule coreModule)
         {
-            if (ReferenceEquals(module, null))
+            if (ReferenceEquals(coreModule, null))
                 return;
 
-            bool wasRegistered = RemoveReference(coreModules, module);
-            bool wasInitialized = RemoveReference(_initializedCoreModules, module);
-            _enabledBeforeSuspend.Remove(module);
+            bool wasCoreModuleRegistered = RemoveCoreModuleReference(coreModules, coreModule);
+            bool wasCoreModuleInitialized = RemoveCoreModuleReference(_initializedCoreModules, coreModule);
+            _coreModuleEnabledStatesBeforeSuspend.Remove(coreModule);
 
-            if (!wasRegistered && !wasInitialized)
+            if (!wasCoreModuleRegistered && !wasCoreModuleInitialized)
                 return;
 
-            if (wasInitialized)
-                DeinitializeAndDetach(module);
+            if (wasCoreModuleInitialized)
+                DeinitializeAndDetachCoreModule(coreModule);
             else
-                module.DetachFromCore(this);
+                coreModule.DetachFromCoreController(this);
         }
 
-        private void ProcessDestroyedModule(CoreModule module)
+        private void ProcessDestroyedCoreModule(CoreModule coreModule)
         {
-            if (ReferenceEquals(module, null))
+            if (ReferenceEquals(coreModule, null))
                 return;
 
-            RemoveReference(coreModules, module);
-            RemoveReference(_initializedCoreModules, module);
-            _enabledBeforeSuspend.Remove(module);
+            RemoveCoreModuleReference(coreModules, coreModule);
+            RemoveCoreModuleReference(_initializedCoreModules, coreModule);
+            _coreModuleEnabledStatesBeforeSuspend.Remove(coreModule);
             
-            DeinitializeAndDetach(module);
+            DeinitializeAndDetachCoreModule(coreModule);
         }
 
-        private void DeinitializeAndDetach(CoreModule module)
+        private void DeinitializeAndDetachCoreModule(CoreModule coreModule)
         {
-            if (ReferenceEquals(module, null))
+            if (ReferenceEquals(coreModule, null))
                 return;
 
             try
             {
-                module.TryDeinitializeOnce();
+                coreModule.TryDeinitializeCoreModuleOnce();
             }
             catch (Exception exception)
             {
-                Debug.LogException(exception, module);
+                Debug.LogException(exception, coreModule);
             }
             finally
             {
-                module.DetachFromCore(this);
-                _enabledBeforeSuspend.Remove(module);
+                coreModule.DetachFromCoreController(this);
+                _coreModuleEnabledStatesBeforeSuspend.Remove(coreModule);
             }
         }
 
         #endregion
 
-        #region Collection Helpers
+        #region CoreModule Collection Helpers
 
-        private bool IsOperationQueued(ModuleOperationType type, CoreModule module)
+        private bool IsCoreModuleOperationQueued(CoreModuleOperationType operationType, CoreModule coreModule)
         {
-            foreach (var operation in _moduleOperations)
+            foreach (var coreModuleOperation in _coreModuleOperations)
             {
-                if (operation.Type == type && ReferenceEquals(operation.Module, module))
+                if (coreModuleOperation.OperationType == operationType &&
+                    ReferenceEquals(coreModuleOperation.CoreModule, coreModule))
                     return true;
             }
 
             return false;
         }
 
-        private bool TryGetLastPendingPublicOperation(
-            CoreModule module,
-            out ModuleOperationType lastOperation)
+        private bool TryGetLastPendingPublicCoreModuleOperation(
+            CoreModule coreModule,
+            out CoreModuleOperationType lastCoreModuleOperation)
         {
             bool found = false;
-            lastOperation = default(ModuleOperationType);
+            lastCoreModuleOperation = default(CoreModuleOperationType);
 
-            foreach (var operation in _moduleOperations)
+            foreach (var coreModuleOperation in _coreModuleOperations)
             {
-                if (!ReferenceEquals(operation.Module, module))
+                if (!ReferenceEquals(coreModuleOperation.CoreModule, coreModule))
                     continue;
 
-                if (operation.Type != ModuleOperationType.Add &&
-                    operation.Type != ModuleOperationType.Remove)
+                if (coreModuleOperation.OperationType != CoreModuleOperationType.Add &&
+                    coreModuleOperation.OperationType != CoreModuleOperationType.Remove)
                 {
                     continue;
                 }
 
-                lastOperation = operation.Type;
+                lastCoreModuleOperation = coreModuleOperation.OperationType;
                 found = true;
             }
 
             return found;
         }
 
-        private static bool ContainsReference(List<CoreModule> modules, CoreModule target)
+        private static bool ContainsCoreModuleReference(List<CoreModule> coreModules, CoreModule targetCoreModule)
         {
-            for (int i = 0; i < modules.Count; i++)
+            for (int i = 0; i < coreModules.Count; i++)
             {
-                if (ReferenceEquals(modules[i], target))
+                if (ReferenceEquals(coreModules[i], targetCoreModule))
                     return true;
             }
 
             return false;
         }
 
-        private static bool RemoveReference(List<CoreModule> modules, CoreModule target)
+        private static bool RemoveCoreModuleReference(List<CoreModule> coreModules, CoreModule targetCoreModule)
         {
-            for (int i = 0; i < modules.Count; i++)
+            for (int i = 0; i < coreModules.Count; i++)
             {
-                if (!ReferenceEquals(modules[i], target))
+                if (!ReferenceEquals(coreModules[i], targetCoreModule))
                     continue;
 
-                modules.RemoveAt(i);
+                coreModules.RemoveAt(i);
                 return true;
             }
 
             return false;
         }
 
-        private static void AddReference(List<CoreModule> modules, CoreModule module)
+        private static void AddCoreModuleReference(List<CoreModule> coreModules, CoreModule coreModule)
         {
-            if (!ContainsReference(modules, module))
-                modules.Add(module);
+            if (!ContainsCoreModuleReference(coreModules, coreModule))
+                coreModules.Add(coreModule);
         }
 
         #endregion
 
-        #region Internal Types
+        #region Internal CoreController Types
 
-        private enum ControllerState
+        private enum CoreControllerState
         {
             Uninitialized,
             Running,
@@ -673,22 +676,22 @@ namespace Core
             Destroying
         }
 
-        private enum ModuleOperationType
+        private enum CoreModuleOperationType
         {
             Add,
             Remove,
             Destroyed
         }
 
-        private struct ModuleOperation
+        private struct CoreModuleOperation
         {
-            public readonly ModuleOperationType Type;
-            public readonly CoreModule Module;
+            public readonly CoreModuleOperationType OperationType;
+            public readonly CoreModule CoreModule;
 
-            public ModuleOperation(ModuleOperationType type, CoreModule module)
+            public CoreModuleOperation(CoreModuleOperationType operationType, CoreModule coreModule)
             {
-                Type = type;
-                Module = module;
+                OperationType = operationType;
+                CoreModule = coreModule;
             }
         }
 
