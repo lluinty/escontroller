@@ -1,97 +1,97 @@
 # escontroller
 
 <p align="center">
-  <img src="Assets/Images/escontroller-logo-hd.png" alt="escontroller logo" width="1100">
+  <img src="Assets/Images/escontroller-logo-hd.png" alt="Логотип escontroller" width="1100">
 </p>
 
 <p align="left">
   <a href="https://unity.com/"><img alt="Unity 6" src="https://img.shields.io/badge/Unity-6-black?logo=unity"></a>
   <a href="https://learn.microsoft.com/dotnet/csharp/"><img alt="C Sharp" src="https://img.shields.io/badge/Language-C%23-68217A?logo=csharp"></a>
-  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-green.svg"></a>
-  <img alt="Pre-alpha" src="https://img.shields.io/badge/Status-Pre--alpha-orange">
+  <a href="LICENSE"><img alt="Лицензия MIT" src="https://img.shields.io/badge/License-MIT-green.svg"></a>
+  <img alt="Предварительная версия" src="https://img.shields.io/badge/Status-Pre--alpha-orange">
 </p>
 
-**escontroller** is a modular architecture library for Unity focused on building extensible, reusable character controllers.
+**escontroller** — библиотека с модульной архитектурой для Unity, предназначенная для создания расширяемых и повторно используемых контроллеров персонажей.
 
-The project separates shared controller infrastructure from reusable services and game-specific behavior. It is currently in **pre-alpha**: the public API and internal architecture are still evolving, and breaking changes should be expected.
+Проект отделяет общую инфраструктуру контроллера от повторно используемых сервисов и специфичной для игры логики. Сейчас проект находится на ранней стадии разработки (**pre-alpha**): публичный API и внутренняя архитектура продолжают меняться, поэтому возможны несовместимые изменения.
 
-## Project goals
+## Цели проекта
 
-- **Modularity** — compose controller behavior from independent modules.
-- **Reusability** — keep shared functionality in the Core and CoreModules layers.
-- **Extensibility** — allow project-specific modules without coupling them to the core.
-- **Separation of concerns** — keep the Core independent from concrete gameplay systems.
+- **Модульность** — сборка поведения контроллера из независимых модулей.
+- **Повторное использование** — размещение общей функциональности в слоях Core и CoreModules.
+- **Расширяемость** — возможность добавлять специфичные для проекта модули без связывания их с ядром.
+- **Разделение ответственности** — независимость Core от конкретных игровых систем.
 
-## Architecture
+## Архитектура
 
-The project is organized into three logical layers:
+Проект организован в три логических слоя:
 
 ### Core
 
-Provides foundational types, shared dependencies, and module lifecycle management.
+Предоставляет базовые типы, общие зависимости и управление жизненным циклом модулей.
 
-Examples:
-- `CoreController` — exposes shared dependencies and manages registered CoreModule instances.
-- `ICoreModule` and `CoreModule` — module contract and base implementation.
-- `ActionId` and `MovementActions` — typed action identifiers.
+Примеры:
+- `CoreController` — предоставляет общие зависимости и управляет зарегистрированными экземплярами `CoreModule`.
+- `ICoreModule` и `CoreModule` — контракт модуля и его базовая реализация.
+- `ActionId` и `MovementActions` — типизированные идентификаторы действий.
 
 ### CoreModules
 
-Reusable services that extend the core and can be consumed by higher-level modules.
+Повторно используемые сервисы, расширяющие ядро и доступные для использования модулями более высокого уровня.
 
-Examples:
-- `CoreCheckGround` — checks contact with a surface using a physics sphere.
-- `CoreActionsController` — registers actions and their authors.
-- `CoreActionsPermissionsController` — manages action execution permissions and blockers.
+Примеры:
+- `CoreCheckGround` — проверяет наличие контакта с поверхностью с помощью физической сферы.
+- `CoreActionsController` — регистрирует действия и их авторов.
+- `CoreActionsPermissionsController` — управляет разрешениями на выполнение действий и блокировщиками.
 
-`CoreController` manages only `CoreModule` instances. The `GameModules` layer is architecturally separate and is not part of the current implementation.
+`CoreController` управляет только экземплярами `CoreModule`. Слой `GameModules` архитектурно отделён от ядра и пока не реализован.
 
 ### GameModules
 
-Intended for gameplay-specific systems built on top of Core and CoreModules. This layer is part of the architecture, but its module set is not yet implemented in the current project state.
+Предназначен для игровых систем, которые будут строиться поверх Core и CoreModules. Этот слой уже предусмотрен архитектурой, но набор его модулей пока не реализован в текущем состоянии проекта.
 
-## Documentation
+## Документация
 
-- [Library API](Library%20API.md) — public API reference and current behavior.
-- [Library API documentation guidelines](LIBRARY_API_DOCUMENTATION_GUIDELINES.md) — rules for maintaining accurate API documentation.
-- [Architecture diagram](ARCHITECTURE.canvas) — editable architecture overview.
+- [Справочник API библиотеки](Library%20API.md) — описание публичного API и его текущего поведения.
+- [Правила документирования API библиотеки](LIBRARY_API_DOCUMENTATION_GUIDELINES.md) — требования к поддержанию актуальной и точной документации API.
+- [Схема архитектуры](ARCHITECTURE.canvas) — редактируемая схема архитектуры проекта.
 
-The API documentation describes implemented behavior, not planned features. When documentation and source code disagree, the source code is authoritative.
+Документация API описывает уже реализованное поведение, а не запланированные возможности. Если документация противоречит исходному коду, приоритет имеет исходный код.
 
-## Requirements and current limitations
+## Требования и текущие ограничения
 
-- **Unity:** Unity 6 (project currently uses Unity 6000.6.7f1).
-- **C#:** C# 8.0 or newer, as documented by the project.
-- **Distribution:** this repository currently contains a Unity project, not a released Unity Package. It is not yet ready for installation through Unity Package Manager.
-- **Compatibility:** pre-alpha APIs may change without backward-compatibility guarantees.
+- **Unity:** Unity 6 (в проекте используется версия Unity 6000.6.7f1).
+- **C#:** C# 8.0 или новее, согласно документации проекта.
+- **Распространение:** сейчас в репозитории находится проект Unity, а не готовый пакет библиотеки. Установка через Unity Package Manager пока не поддерживается.
+- **Совместимость:** API на стадии pre-alpha может изменяться без гарантий обратной совместимости.
 
-There is no stable release yet. Do not depend on this project for production-critical systems.
+Стабильного релиза пока нет. Не рекомендуется использовать проект в системах, критичных к надёжности.
 
-## Project status
+## Статус проекта
 
-**Current stage: Pre-alpha**
+**Текущий этап: Pre-alpha**
 
-The repository is an early development snapshot. The following work remains before an initial alpha release:
+Репозиторий представляет собой раннюю версию проекта в процессе разработки. До первого альфа-релиза необходимо выполнить следующие задачи:
 
-- [x] Core infrastructure and CoreController.
-- [x] CoreModule structure and lifecycle management.
-- [ ] GameModule structure and lifecycle management. (Not implemented)
-- [ ] Complete the initial set of CoreModules.
-- [ ] Implement the initial set of GameModules.
-- [ ] Provide ready-to-use controller implementations.
-- [ ] Prepare and validate Unity Package distribution.
-- [ ] Add automated tests and CI validation.
+- [x] Базовая инфраструктура Core и CoreController.
+- [x] Структура CoreModule и управление жизненным циклом модулей.
+- [ ] Структура GameModule и управление жизненным циклом модулей. (Не реализовано)
+- [ ] Завершить разработку первоначального набора CoreModules.
+- [ ] Реализовать первоначальный набор GameModules.
+- [ ] Подготовить готовые к использованию реализации контроллеров.
+- [ ] Подготовить и проверить распространение проекта в виде Unity Package.
+- [ ] Добавить автоматические тесты и проверки CI.
 
-## Contributing
+## Участие в разработке
 
-The project is not yet accepting external contributions. Bug reports, questions, and feature suggestions can be submitted through [GitHub Issues](https://github.com/lluinty/escontroller-dev/issues).
+На текущем этапе внешние контрибьюторы пока не принимаются. Сообщения об ошибках, вопросы и предложения по развитию проекта можно отправлять через [GitHub Issues](https://github.com/lluinty/escontroller-dev/issues).
 
-Before proposing changes to the public API, review the [documentation guidelines](LIBRARY_API_DOCUMENTATION_GUIDELINES.md). Any change to the public contract should be accompanied by an update to [Library API](Library%20API.md).
+Перед предложением изменений публичного API ознакомьтесь с [правилами документирования](LIBRARY_API_DOCUMENTATION_GUIDELINES.md). Любое изменение публичного контракта должно сопровождаться обновлением [справочника API библиотеки](Library%20API.md).
 
-## License
+## Лицензия
 
-This project is licensed under the [MIT License](LICENSE). You may use, modify, distribute, and use it commercially, provided that the copyright and license notice are included with copies or substantial portions of the software.
+Проект распространяется под лицензией [MIT](LICENSE). Вы можете использовать, изменять и распространять проект, в том числе в коммерческих целях, при условии сохранения уведомления об авторских правах и текста лицензии во всех копиях или существенных частях программного обеспечения.
 
-## Repository topics
+## Темы репозитория
 
 `unity` · `unity3d` · `csharp` · `game-development` · `character-controller` · `modular-architecture` · `unity-library` · `pre-alpha`
