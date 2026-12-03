@@ -11,15 +11,15 @@ namespace Core
         /// </summary>
         /// <remarks>
         /// If initialization returns false or throws, the implementation is responsible
-        /// for rolling back any resources it created. Deinitialize is called only after
+        /// for rolling back any resources it created. DeinitializeCoreModule is called only after
         /// a successful initialization.
         /// </remarks>
-        bool Initialize(CoreController core);
+        bool InitializeCoreModule(CoreController coreController);
 
         /// <summary>
         /// Releases resources belonging to a successful initialization lifecycle.
         /// CoreModule invokes this at most once for that lifecycle.
         /// </summary>
-        void Deinitialize();
+        void DeinitializeCoreModule();
     }
 }

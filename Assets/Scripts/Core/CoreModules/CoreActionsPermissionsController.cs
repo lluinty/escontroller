@@ -3,9 +3,9 @@ using UnityEngine;
 
 namespace Core.CoreModules
 {
-    public class ActionsPermissionsController : CoreModule
+    public class CoreActionsPermissionsController : CoreModule
     {
-        private bool _isInitialized;
+        private bool _isCoreModuleInitialized;
         private readonly Dictionary<ActionId, HashSet<string>> _blockers =
             new Dictionary<ActionId, HashSet<string>>();
 
@@ -21,7 +21,7 @@ namespace Core.CoreModules
 
         public void BlockAction(ActionId action, string blockerId)
         {
-            if (!_isInitialized)
+            if (!_isCoreModuleInitialized)
             {
                 Debug.LogWarning($"{this} is not initialized, cannot block action {action}.", this);
                 return;
@@ -50,7 +50,7 @@ namespace Core.CoreModules
 
         public void UnblockAction(ActionId action, string blockerId)
         {
-            if (!_isInitialized)
+            if (!_isCoreModuleInitialized)
             {
                 Debug.LogWarning($"{this} is not initialized, cannot unblock action {action}.", this);
                 return;
@@ -90,21 +90,21 @@ namespace Core.CoreModules
 
         #region Initialization API
 
-        public override bool Initialize(CoreController core)
+        public override bool InitializeCoreModule(CoreController coreController)
         {
-            if (!core)
+            if (!coreController)
             {
-                Debug.LogWarning("Tried to initialize ActionsPermissionsController with a null CoreController.", this);
+                Debug.LogWarning("Tried to initialize CoreActionsPermissionsController with a null CoreController.", this);
                 return false;
             }
 
-            _isInitialized = true;
+            _isCoreModuleInitialized = true;
             return true;
         }
 
-        public override void Deinitialize()
+        public override void DeinitializeCoreModule()
         {
-            _isInitialized = false;
+            _isCoreModuleInitialized = false;
         }
 
         #endregion

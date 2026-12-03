@@ -3,9 +3,9 @@ using System.Collections.Generic;
 
 namespace Core.CoreModules
 {
-    public class ActionsController : CoreModule
+    public class CoreActionsController : CoreModule
     {
-        private bool _isInitialized;
+        private bool _isCoreModuleInitialized;
 
         private readonly Dictionary<ActionId, HashSet<string>> _actionOwners =
             new Dictionary<ActionId, HashSet<string>>();
@@ -16,7 +16,7 @@ namespace Core.CoreModules
 
         public void AddAction(ActionId actionId, string authorId)
         {
-            if (!_isInitialized)
+            if (!_isCoreModuleInitialized)
             {
                 Debug.LogWarning(
                     $"Tried to add action using non-initialized {this}. ActionID: {actionId}, AuthorID: {authorId}",
@@ -47,7 +47,7 @@ namespace Core.CoreModules
 
         public void RemoveAction(ActionId actionId, string authorId)
         {
-            if (!_isInitialized)
+            if (!_isCoreModuleInitialized)
             {
                 Debug.LogWarning(
                     $"Tried to remove action using non-initialized {this}. ActionID: {actionId}, AuthorID: {authorId}",
@@ -70,7 +70,7 @@ namespace Core.CoreModules
             if (!_actionOwners.TryGetValue(actionId, out var authors))
             {
                 Debug.LogWarning(
-                    $"Tried to remove non-existing action {actionId} from ActionsController. AuthorID: {authorId}",
+                    $"Tried to remove non-existing action {actionId} from CoreActionsController. AuthorID: {authorId}",
                     this);
                 return;
             }
@@ -91,21 +91,21 @@ namespace Core.CoreModules
 
         #region Initialization API
 
-        public override bool Initialize(CoreController core)
+        public override bool InitializeCoreModule(CoreController coreController)
         {
-            if (!core)
+            if (!coreController)
             {
-                Debug.LogWarning("Tried to initialize ActionsController with a null CoreController.", this);
+                Debug.LogWarning("Tried to initialize CoreActionsController with a null CoreController.", this);
                 return false;
             }
 
-            _isInitialized = true;
+            _isCoreModuleInitialized = true;
             return true;
         }
 
-        public override void Deinitialize()
+        public override void DeinitializeCoreModule()
         {
-            _isInitialized = false;
+            _isCoreModuleInitialized = false;
         }
 
         #endregion

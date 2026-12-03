@@ -40,9 +40,11 @@ Examples:
 Reusable services that extend the core and can be consumed by higher-level modules.
 
 Examples:
-- `CheckGround` — checks contact with a surface using a physics sphere.
-- `ActionsController` — registers actions and their authors.
-- `ActionsPermissionsController` — manages action execution permissions and blockers.
+- `CoreCheckGround` — checks contact with a surface using a physics sphere.
+- `CoreActionsController` — registers actions and their authors.
+- `CoreActionsPermissionsController` — manages action execution permissions and blockers.
+
+`CoreController` manages only `CoreModule` instances. The `GameModules` layer is architecturally separate and is not part of the current implementation.
 
 ### GameModules
 
@@ -73,7 +75,7 @@ The repository is an early development snapshot. The following work remains befo
 
 - [x] Core infrastructure and CoreController.
 - [x] CoreModule structure and lifecycle management.
-- [ ] GameModule structure and lifecycle management. (In process)
+- [ ] GameModule structure and lifecycle management. (Not implemented)
 - [ ] Complete the initial set of CoreModules.
 - [ ] Implement the initial set of GameModules.
 - [ ] Provide ready-to-use controller implementations.

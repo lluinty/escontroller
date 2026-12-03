@@ -2,13 +2,13 @@ using UnityEngine;
 
 namespace Core.CoreModules
 {
-    public class CheckGround : CoreModule
+    public class CoreCheckGround : CoreModule
     {
         #region Variables
 
-        private bool _isInitialized;
+        private bool _isCoreModuleInitialized;
         private CoreController _coreController;
-        private Rigidbody _rigidbody;
+        private Rigidbody _coreRigidbody;
 
         [SerializeField] private float groundCheckRadius;
         [SerializeField] private float groundCheckVerticalOffset;
@@ -19,12 +19,12 @@ namespace Core.CoreModules
 
         private void FixedUpdate()
         {
-            if (!_isInitialized)
+            if (!_isCoreModuleInitialized)
                 return;
 
-            if (_rigidbody)
+            if (_coreRigidbody)
             {
-                var origin = _rigidbody.position +
+                var origin = _coreRigidbody.position +
                              Vector3.up * (groundCheckRadius + groundCheckVerticalOffset);
 
                 IsGrounded = Physics.CheckSphere(
@@ -46,9 +46,9 @@ namespace Core.CoreModules
 
         #region Initialization API
 
-        public override bool Initialize(CoreController core)
+        public override bool InitializeCoreModule(CoreController coreController)
         {
-            if (!core)
+            if (!coreController)
             {
                 Debug.LogError($"{this} cannot initialize without a CoreController.", this);
                 return false;
@@ -62,24 +62,24 @@ namespace Core.CoreModules
                 return false;
             }
 
-            var coreRigidbody = core.CoreRigidbody;
+            var coreRigidbody = coreController.CoreRigidbody;
             if (!coreRigidbody)
             {
                 Debug.LogError($"{this} cannot initialize because CoreRigidbody is missing.", this);
                 return false;
             }
             
-            _coreController = core;
-            _rigidbody = coreRigidbody;
-            _isInitialized = true;
+            _coreController = coreController;
+            _coreRigidbody = coreRigidbody;
+            _isCoreModuleInitialized = true;
             return true;
         }
 
-        public override void Deinitialize()
+        public override void DeinitializeCoreModule()
         {
-            _rigidbody = null;
+            _coreRigidbody = null;
             _coreController = null;
-            _isInitialized = false;
+            _isCoreModuleInitialized = false;
             IsGrounded = false;
         }
 
