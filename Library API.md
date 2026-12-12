@@ -11,28 +11,35 @@
 - [Архитектура](#архитектура)
 - [Core](#core): [CoreController](#corecontroller), [ICoreModule](#icoremodule), [CoreModule](#coremodule), [ActionId](#actionid), [MovementActions](#movementactions)
 - [CoreModules](#coremodules): [CoreCheckGround](#corecheckground), [CoreActionsController](#coreactionscontroller), [CoreActionsPermissionsController](#coreactionspermissionscontroller)
-- [GameModules](#gamemodules)
+- [Граница пользовательской игровой логики](#граница-пользовательской-игровой-логики)
 - [Общие замечания](#общие-замечания)
 
 ## Архитектура
 
+Публичный API библиотеки состоит из двух частей — Core и CoreModules. Игровая логика пользователя, в том числе условно называемые GameModules классы, находится за пределами библиотеки.
+
 ```text
-Core
-├── CoreController
-├── CoreModule / ICoreModule
-├── ActionId
-└── MovementActions
+escontroller (библиотека)
+├── Core
+│   ├── CoreController
+│   ├── CoreModule / ICoreModule
+│   └── общие контракты и типы
+└── CoreModules
+    ├── CoreCheckGround
+    ├── CoreActionsController
+    └── CoreActionsPermissionsController
 
-CoreModules
-├── CoreCheckGround
-├── CoreActionsController
-└── CoreActionsPermissionsController
-
-GameModules
-└── Пока не реализованы
+Пользовательский проект (вне библиотеки)
+└── GameModules (пользовательская логика)
 ```
 
-**Core** предоставляет инфраструктуру и общие контракты. **CoreModules** — подключаемые общие сервисы, наследующиеся от `CoreModule`. **GameModules** предназначены для конкретных игровых систем; соответствующие классы пока отсутствуют. `CoreController` работает исключительно с `CoreModule` и не управляет будущими `GameModule`.
+**Core** предоставляет инфраструктуру и общие контракты. **CoreModules** — подключаемые общие сервисы, наследующиеся от `CoreModule`.
+
+**GameModules не являются частью API escontroller.** Библиотека не определяет для них базовый класс, интерфейс, реестр или контроллер. `CoreController` не ищет, не регистрирует в качестве игровых модулей, не инициализирует, не валидирует, не проверяет готовность и не управляет жизненным циклом пользовательской игровой логики. Все эти обязанности пользователь реализует самостоятельно.
+
+Граница интеграции — публичный API `CoreController` (реестр компонентов и коллекции CoreModules) и публичный API используемых CoreModules. Регистрация экземпляра в `CoreComponents` предоставляет только ссылку на Unity-компонент; она не превращает его в управляемый Core или GameModule.
+
+В этом справочнике описываются только реальные публичные типы библиотеки. Примеры пользовательской интеграции приведены в [туториале](docs/TUTORIAL.md).
 
 ## Core
 
@@ -566,9 +573,13 @@ coreActionsPermissionsController.UnblockAction(MovementActions.Jump, "Stamina");
 
 **Tags:** `#core-modules #actions #permissions`
 
-## GameModules
+## Граница пользовательской игровой логики
 
-В текущей версии репозитория классы GameModules отсутствуют. Раздел сохранён как архитектурная категория для будущих игровых систем; публичный API здесь пока не описывается.
+Пользовательские GameModules не входят в библиотеку и не имеют framework API. В текущем контракте отсутствуют `GameModule`, `IGameModule`, `GameModulesController`, API регистрации, lifecycle hooks или сервисы проверки игровых модулей.
+
+Пользователь самостоятельно выбирает устройство игровой логики и реализует её жизненный цикл, поиск и проверку зависимостей, обработку ошибок, включение и выключение, а также удаление. Игровой код может использовать публичный API `CoreController` и CoreModules, но Core не знает о существовании пользовательских GameModules и не выполняет для них никаких действий.
+
+См. [практический туториал](docs/TUTORIAL.md) для примера пользовательского компонента, который самостоятельно получает ссылки на `CoreController` и нужные CoreModules.
 
 ## Общие замечания
 
@@ -583,4 +594,4 @@ coreActionsPermissionsController.UnblockAction(MovementActions.Jump, "Stamina");
 
 ---
 
-*Документ описывает реализованный API на указанном коммите. Встроенный API для GameModules в этой версии отсутствует; см. [практический туториал](docs/TUTORIAL.md) о создании игровых компонентов поверх Core.*
+*Документ описывает реализованный API на указанном коммите. Пользовательская игровая логика (GameModules) находится за пределами библиотеки: её реализацию и lifecycle полностью определяет пользователь; см. [практический туториал](docs/TUTORIAL.md).*
