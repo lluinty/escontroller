@@ -11,6 +11,7 @@ namespace Core
     {
         [SerializeField] private List<CoreModule> coreModules = new List<CoreModule>();
         [SerializeField] private List<Component> coreComponents = new List<Component>();
+        // Preserves Rigidbody references serialized by earlier CoreController versions.
         [FormerlySerializedAs("coreRigidbody")]
         [FormerlySerializedAs("rigidbody")]
         [SerializeField, HideInInspector] private Rigidbody legacyCoreRigidbody;
@@ -177,7 +178,7 @@ namespace Core
 
             if (coreComponents == null)
             {
-                coreComponents = new List<Component>();
+                EnsureCoreComponentsCollection();
                 return;
             }
 
@@ -298,8 +299,11 @@ namespace Core
 
         private void EnsureCoreComponentsCollection()
         {
-            if (coreComponents == null)
-                coreComponents = new List<Component>();
+            if (coreComponents != null)
+                return;
+
+            coreComponents = new List<Component>();
+            _coreComponentsView = null;
         }
 
         private void MigrateLegacyCoreRigidbody()
