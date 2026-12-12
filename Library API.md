@@ -1,6 +1,6 @@
 # Library API
 
-Справочник публичного API библиотеки `escontroller`. Документация синхронизирована с исходным кодом ветки `refactor/coremodule-naming`.
+Справочник публичного API библиотеки `escontroller`. Документация описывает актуальные исходники проекта.
 
 > Проект находится в pre-alpha; API может изменяться. При расхождении документации с реализацией фактическим источником истины являются исходники.
 
@@ -80,6 +80,13 @@ GameModules
 ~~~csharp
 foreach (Component component in core.CoreComponents)
     Debug.Log(component.name);
+~~~
+
+**Пример 2 — проверить состав реестра:**
+
+~~~csharp
+if (core.CoreComponents.Count > 0)
+    Debug.Log($"Registered components: {core.CoreComponents.Count}");
 ~~~
 
 Компоненты регистрируются явно. Например, чтобы сделать физическое тело доступным CoreModules, добавьте его в список `Core Components` в Inspector либо вызовите `RegisterCoreComponent()`.
@@ -361,6 +368,7 @@ protected virtual void OnCoreModuleDisabled();
 public sealed class ExampleCoreModule : CoreModule
 {
     private CoreController _coreController;
+    private Rigidbody _rigidbody;
 
     public override bool InitializeCoreModule(CoreController coreController)
     {
@@ -371,12 +379,14 @@ public sealed class ExampleCoreModule : CoreModule
         }
 
         _coreController = coreController;
+        _rigidbody = rigidbody;
         return true;
     }
 
     public override void DeinitializeCoreModule()
     {
         _coreController = null;
+        _rigidbody = null;
     }
 
     protected override void OnCoreModuleEnabled()
@@ -388,8 +398,7 @@ public sealed class ExampleCoreModule : CoreModule
     {
         // Приостановить логику, не очищая ресурсы всего цикла.
     }
-
-    }
+}
 ```
 
 **Tags:** `#core #module-base`
