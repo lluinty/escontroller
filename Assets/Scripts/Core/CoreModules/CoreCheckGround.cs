@@ -36,7 +36,7 @@ namespace Core.CoreModules
             else
             {
                 Debug.LogError(
-                    $"{this} was initialized but lost access to the required Rigidbody.",
+                    $" {this} was initialized but lost access to the required Rigidbody.".TrimStart(),
                     this);
 
                 if (_coreController)
@@ -62,13 +62,14 @@ namespace Core.CoreModules
                 return false;
             }
 
-            var coreRigidbody = coreController.CoreRigidbody;
-            if (!coreRigidbody)
+            if (!coreController.TryGetCoreComponent<Rigidbody>(out var coreRigidbody))
             {
-                Debug.LogError($"{this} cannot initialize because CoreRigidbody is missing.", this);
+                Debug.LogError(
+                    $"{this} cannot initialize because no Rigidbody is registered in CoreController.",
+                    this);
                 return false;
             }
-            
+
             _coreController = coreController;
             _coreRigidbody = coreRigidbody;
             _isCoreModuleInitialized = true;
