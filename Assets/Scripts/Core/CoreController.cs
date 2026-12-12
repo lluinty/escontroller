@@ -30,6 +30,10 @@ namespace Core
         private bool _initialCoreModuleInitializationCompleted;
         private int _coreControllerLifecycleVersion;
 
+        /// <summary>
+        /// Gets the registered character components in registration order.
+        /// Destroyed and duplicate references are removed before the view is returned.
+        /// </summary>
         public IReadOnlyList<Component> CoreComponents
         {
             get
@@ -488,14 +492,14 @@ namespace Core
                 return false;
             }
 
+            EnsureCoreComponentsCollection();
+            SanitizeRegisteredCoreComponents();
+
             if (!component)
             {
                 Debug.LogWarning("A null or destroyed Component cannot be unregistered.", this);
                 return false;
             }
-
-            EnsureCoreComponentsCollection();
-            SanitizeRegisteredCoreComponents();
 
             if (!RemoveCoreComponentReference(coreComponents, component))
             {
@@ -509,6 +513,9 @@ namespace Core
         /// <summary>
         /// Gets the first registered component assignable to T.
         /// </summary>
+        /// <typeparam name="T">The required component type.</typeparam>
+        /// <param name="component">Receives the matching component, or null when no match exists.</param>
+        /// <returns>True when a matching component was found.</returns>
         public bool TryGetCoreComponent<T>(out T component) where T : Component
         {
             component = null;
@@ -528,6 +535,8 @@ namespace Core
         /// <summary>
         /// Gets a snapshot of all registered components assignable to T.
         /// </summary>
+        /// <typeparam name="T">The required component type.</typeparam>
+        /// <returns>A read-only snapshot of matching components in registration order.</returns>
         public IReadOnlyList<T> GetCoreComponents<T>() where T : Component
         {
             var matchingComponents = new List<T>();
