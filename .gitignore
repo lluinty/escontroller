@@ -114,3 +114,29 @@ InitTestScene*.unity*
 /[Aa]ssets/[Ss]ceneDependencyCache*
 .idea/
 .obsidian/
+
+# Local IDE and editor workspace state
+.vscode/
+.fleet/
+.history/
+
+# Operating system metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Temporary and backup files
+*.swp
+*.swo
+*.orig
+*.rej
+*.bak
+*~
+
+# Local environment files (keep an explicit example file)
+.env
+.env.*
+!.env.example
+
+# Removed architecture scratchpad
+/ARCHITECTURE.canvas
