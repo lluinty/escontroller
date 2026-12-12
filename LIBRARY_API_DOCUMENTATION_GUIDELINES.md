@@ -101,9 +101,10 @@ Library API
 
 - Базовый тип и контракт слоя CoreModules называются `CoreModule` и `ICoreModule`.
 - Lifecycle-контракт CoreModule использует `InitializeCoreModule()` и `DeinitializeCoreModule()`; hooks активности называются `OnCoreModuleEnabled()` и `OnCoreModuleDisabled()`.
-- API, коллекции, внутренние операции и вспомогательные типы, которыми управляет `CoreController`, должны явно содержать `CoreModule` или `CoreModules` в названии. Не используйте в `CoreController` неоднозначные имена вроде `AddModule()`, `SuspendModules()` или `ModuleOperation`.
+- API и коллекции реестра компонентов, которыми управляет `CoreController`, должны явно содержать `CoreComponent` или `CoreComponents` в названии, например `RegisterCoreComponent()` и `CoreComponents`.
+- API, коллекции, внутренние операции и вспомогательные типы жизненного цикла модулей должны явно содержать `CoreModule` или `CoreModules` в названии. Не используйте неоднозначные имена вроде `AddModule()`, `SuspendModules()` или `ModuleOperation`.
 - Конкретные классы слоя CoreModules получают префикс `Core`, например `CoreCheckGround` и `CoreActionsController`.
-- `CoreController` управляет только экземплярами `CoreModule`. Не добавляйте в него ссылки, регистрацию или lifecycle-логику для будущих `GameModule`.
+- `CoreController` управляет жизненным циклом только экземпляров `CoreModule` и предоставляет реестр обычных Unity-компонентов. Не добавляйте в него ссылки, регистрацию или lifecycle-логику для будущих `GameModule`.
 - Будущий слой GameModules должен иметь собственные типы и lifecycle-контракт, не переиспользующие имена CoreModule и не создающие зависимость Core от игровой логики.
 
 Это правило относится к реализованным компонентам и соглашениям для будущего расширения; оно не означает, что механика GameModules уже существует.
@@ -274,7 +275,7 @@ GameModules/
 ### CoreController
 - **Исходный файл:** `Assets/Scripts/Core/CoreController.cs`
 - **Назначение:** общие зависимости и управление жизненным циклом подключённых `CoreModule`.
-- **Публичные члены:** `CoreRigidbody`, `CoreModules`, `InitializedCoreModules`, `AddCoreModule(CoreModule)`, `RemoveCoreModule(CoreModule)`.
+- **Публичные члены:** `CoreComponents`, `RegisterCoreComponent(Component)`, `UnregisterCoreComponent(Component)`, `TryGetCoreComponent<T>(out T)`, `GetCoreComponents<T>()`, `CoreModules`, `InitializedCoreModules`, `AddCoreModule(CoreModule)`, `RemoveCoreModule(CoreModule)`.
 
 ### ICoreModule
 - **Исходный файл:** `Assets/Scripts/Core/ICoreModule.cs`

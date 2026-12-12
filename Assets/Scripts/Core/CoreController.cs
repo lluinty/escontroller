@@ -10,26 +10,44 @@ namespace Core
     public class CoreController : MonoBehaviour
     {
         [SerializeField] private List<CoreModule> coreModules = new List<CoreModule>();
+        [SerializeField] private List<Component> coreComponents = new List<Component>();
+        // Preserves Rigidbody references serialized by earlier CoreController versions.
+        [FormerlySerializedAs("coreRigidbody")]
         [FormerlySerializedAs("rigidbody")]
-        [SerializeField] private Rigidbody coreRigidbody;
+        [SerializeField, HideInInspector] private Rigidbody legacyCoreRigidbody;
 
         private readonly List<CoreModule> _initializedCoreModules = new List<CoreModule>();
         private ReadOnlyCollection<CoreModule> _coreModulesView;
         private ReadOnlyCollection<CoreModule> _initializedCoreModulesView;
+        private ReadOnlyCollection<Component> _coreComponentsView;
 
         private readonly Queue<CoreModuleOperation> _coreModuleOperations = new Queue<CoreModuleOperation>();
         private readonly Dictionary<CoreModule, bool> _coreModuleEnabledStatesBeforeSuspend =
             new Dictionary<CoreModule, bool>(CoreModuleReferenceComparer.Instance);
 
         private CoreControllerState _coreControllerState = CoreControllerState.Uninitialized;
-        private bool _isCoreControllerPrepared;
         private bool _isSynchronizingCoreModuleOperations;
         private bool _isInitializingCoreModules;
         private bool _initialCoreModuleInitializationCompleted;
         private int _coreControllerLifecycleVersion;
 
-        public Rigidbody CoreRigidbody => coreRigidbody;
+        /// <summary>
+        /// Gets the registered character components in registration order.
+        /// Destroyed and duplicate references are removed before the view is returned.
+        /// </summary>
+        public IReadOnlyList<Component> CoreComponents
+        {
+            get
+            {
+                EnsureCoreComponentsCollection();
+                SanitizeRegisteredCoreComponents();
 
+                if (_coreComponentsView == null)
+                    _coreComponentsView = coreComponents.AsReadOnly();
+
+                return _coreComponentsView;
+            }
+        }
 
         internal bool CanActivateCoreModules => _coreControllerState == CoreControllerState.Running;
         
@@ -59,10 +77,8 @@ namespace Core
 
         private void Awake()
         {
-            _isCoreControllerPrepared = ResolveCoreDependencies();
-            
-            if (!_isCoreControllerPrepared)
-                enabled = false;
+            MigrateLegacyCoreRigidbody();
+            SanitizeRegisteredCoreComponents();
         }
 
         private void OnEnable()
@@ -72,16 +88,6 @@ namespace Core
 
             if (_coreControllerState == CoreControllerState.Uninitialized)
             {
-                if (!_isCoreControllerPrepared)
-                {
-                    _isCoreControllerPrepared = ResolveCoreDependencies();
-                    if (!_isCoreControllerPrepared)
-                    {
-                        enabled = false;
-                        return;
-                    }
-                }
-
                 _coreControllerState = CoreControllerState.Running;
                 InitializeCoreModules();
                 return;
@@ -138,6 +144,7 @@ namespace Core
             {
                 _initializedCoreModules.Clear();
                 coreModules.Clear();
+                coreComponents.Clear();
                 _coreModuleEnabledStatesBeforeSuspend.Clear();
                 _coreModuleOperations.Clear();
                 _isSynchronizingCoreModuleOperations = wasSynchronizing;
@@ -146,26 +153,56 @@ namespace Core
 
         private void OnValidate()
         {
-            if (coreModules == null)
-                return;
-
-            var processedCoreModules = new HashSet<CoreModule>(CoreModuleReferenceComparer.Instance);
-
-            foreach (var coreModule in coreModules)
+            if (coreModules != null)
             {
-                if (!coreModule)
+                var processedCoreModules = new HashSet<CoreModule>(CoreModuleReferenceComparer.Instance);
+
+                foreach (var coreModule in coreModules)
+                {
+                    if (!coreModule)
+                    {
+                        Debug.LogWarning(
+                            "CoreController contains a missing or null CoreModule reference. Remove it from the Inspector.",
+                            this);
+                        continue;
+                    }
+
+                    if (!processedCoreModules.Add(coreModule))
+                    {
+                        Debug.LogWarning(
+                            $"CoreController contains duplicate reference to CoreModule {coreModule}.",
+                            this);
+                    }
+                }
+            }
+
+            if (coreComponents == null)
+            {
+                EnsureCoreComponentsCollection();
+                return;
+            }
+
+            for (int i = 0; i < coreComponents.Count; i++)
+            {
+                Component component = coreComponents[i];
+
+                if (!component)
                 {
                     Debug.LogWarning(
-                        "CoreController contains a missing or null CoreModule reference. Remove it from the Inspector.",
+                        "CoreController contains a missing or null Component reference. Remove it from the Inspector.",
                         this);
                     continue;
                 }
 
-                if (!processedCoreModules.Add(coreModule))
+                for (int j = 0; j < i; j++)
                 {
+                    if (!ReferenceEquals(coreComponents[j], component))
+                        continue;
+
                     Debug.LogWarning(
-                        $"CoreController contains duplicate reference to CoreModule {coreModule}.",
+                        $"CoreController contains duplicate reference to Component {component}.",
                         this);
+                    break;
                 }
             }
         }
@@ -260,18 +297,57 @@ namespace Core
                 ProcessPendingCoreModuleOperations();
         }
 
-        private bool ResolveCoreDependencies()
+        private void EnsureCoreComponentsCollection()
         {
-            if (!coreRigidbody)
-                coreRigidbody = GetComponent<Rigidbody>();
+            if (coreComponents != null)
+                return;
 
-            if (coreRigidbody)
-                return true;
+            coreComponents = new List<Component>();
+            _coreComponentsView = null;
+        }
 
-            Debug.LogError(
-                "Rigidbody component not found on CoreController. Add it to the same GameObject.",
-                this);
-            return false;
+        private void MigrateLegacyCoreRigidbody()
+        {
+            EnsureCoreComponentsCollection();
+
+            if (!legacyCoreRigidbody)
+                return;
+
+            if (!ContainsCoreComponentReference(coreComponents, legacyCoreRigidbody))
+                coreComponents.Add(legacyCoreRigidbody);
+
+            legacyCoreRigidbody = null;
+        }
+
+        private void SanitizeRegisteredCoreComponents()
+        {
+            EnsureCoreComponentsCollection();
+
+            for (int i = coreComponents.Count - 1; i >= 0; i--)
+            {
+                Component component = coreComponents[i];
+
+                if (!component)
+                {
+                    Debug.LogWarning(
+                        "A missing, null, or destroyed Component reference was removed from CoreController.",
+                        this);
+                    coreComponents.RemoveAt(i);
+                    continue;
+                }
+
+                for (int j = 0; j < i; j++)
+                {
+                    if (!ReferenceEquals(coreComponents[j], component))
+                        continue;
+
+                    Debug.LogWarning(
+                        $"Duplicate Component reference {component} was removed from CoreController.",
+                        this);
+                    coreComponents.RemoveAt(i);
+                    break;
+                }
+            }
         }
 
         #endregion
@@ -369,6 +445,113 @@ namespace Core
 
             coreModules.Clear();
             coreModules.AddRange(uniqueCoreModules);
+        }
+
+        #endregion
+
+        #region Public CoreComponents API
+
+        /// <summary>
+        /// Registers a Unity component as a shared dependency of this character.
+        /// </summary>
+        /// <param name="component">The component instance to register.</param>
+        /// <returns>True when the component was registered; otherwise, false.</returns>
+        public bool RegisterCoreComponent(Component component)
+        {
+            if (_coreControllerState == CoreControllerState.Destroying)
+            {
+                Debug.LogWarning("A CoreComponent cannot be registered while CoreController is being destroyed.", this);
+                return false;
+            }
+
+            if (!component)
+            {
+                Debug.LogWarning("A null or destroyed Component cannot be registered.", this);
+                return false;
+            }
+
+            EnsureCoreComponentsCollection();
+            SanitizeRegisteredCoreComponents();
+
+            if (ContainsCoreComponentReference(coreComponents, component))
+            {
+                Debug.LogWarning($"Component {component} is already registered.", component);
+                return false;
+            }
+
+            coreComponents.Add(component);
+            return true;
+        }
+
+        /// <summary>
+        /// Removes a previously registered Unity component without destroying it.
+        /// </summary>
+        /// <param name="component">The component instance to unregister.</param>
+        /// <returns>True when the component was unregistered; otherwise, false.</returns>
+        public bool UnregisterCoreComponent(Component component)
+        {
+            if (_coreControllerState == CoreControllerState.Destroying)
+            {
+                Debug.LogWarning("A CoreComponent cannot be unregistered while CoreController is being destroyed.", this);
+                return false;
+            }
+
+            EnsureCoreComponentsCollection();
+            SanitizeRegisteredCoreComponents();
+
+            if (!component)
+            {
+                Debug.LogWarning("A null or destroyed Component cannot be unregistered.", this);
+                return false;
+            }
+
+            if (!RemoveCoreComponentReference(coreComponents, component))
+            {
+                Debug.LogWarning($"Component {component} is not registered.", this);
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Gets the first registered component assignable to T.
+        /// </summary>
+        /// <typeparam name="T">The required component type.</typeparam>
+        /// <param name="component">Receives the matching component, or null when no match exists.</param>
+        /// <returns>True when a matching component was found.</returns>
+        public bool TryGetCoreComponent<T>(out T component) where T : Component
+        {
+            component = null;
+
+            foreach (Component registeredComponent in CoreComponents)
+            {
+                if (!(registeredComponent is T typedComponent))
+                    continue;
+
+                component = typedComponent;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Gets a snapshot of all registered components assignable to T.
+        /// </summary>
+        /// <typeparam name="T">The required component type.</typeparam>
+        /// <returns>A read-only snapshot of matching components in registration order.</returns>
+        public IReadOnlyList<T> GetCoreComponents<T>() where T : Component
+        {
+            var matchingComponents = new List<T>();
+
+            foreach (Component registeredComponent in CoreComponents)
+            {
+                if (registeredComponent is T typedComponent)
+                    matchingComponents.Add(typedComponent);
+            }
+
+            return matchingComponents.AsReadOnly();
         }
 
         #endregion
@@ -590,6 +773,39 @@ namespace Core
                 coreModule.DetachFromCoreController(this);
                 _coreModuleEnabledStatesBeforeSuspend.Remove(coreModule);
             }
+        }
+
+        #endregion
+
+        #region CoreComponent Collection Helpers
+
+        private static bool ContainsCoreComponentReference(
+            List<Component> components,
+            Component targetComponent)
+        {
+            for (int i = 0; i < components.Count; i++)
+            {
+                if (ReferenceEquals(components[i], targetComponent))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static bool RemoveCoreComponentReference(
+            List<Component> components,
+            Component targetComponent)
+        {
+            for (int i = 0; i < components.Count; i++)
+            {
+                if (!ReferenceEquals(components[i], targetComponent))
+                    continue;
+
+                components.RemoveAt(i);
+                return true;
+            }
+
+            return false;
         }
 
         #endregion

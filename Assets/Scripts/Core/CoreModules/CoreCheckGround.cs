@@ -62,13 +62,14 @@ namespace Core.CoreModules
                 return false;
             }
 
-            var coreRigidbody = coreController.CoreRigidbody;
-            if (!coreRigidbody)
+            if (!coreController.TryGetCoreComponent<Rigidbody>(out var coreRigidbody))
             {
-                Debug.LogError($"{this} cannot initialize because CoreRigidbody is missing.", this);
+                Debug.LogError(
+                    $"{this} cannot initialize because no Rigidbody is registered in CoreController.",
+                    this);
                 return false;
             }
-            
+
             _coreController = coreController;
             _coreRigidbody = coreRigidbody;
             _isCoreModuleInitialized = true;
