@@ -36,20 +36,21 @@ GameModules
 
 ### CoreController
 
-`CoreController` — центральный компонент ядра. Он предоставляет общие зависимости и управляет регистрацией, инициализацией, приостановкой и уничтожением подключённых `CoreModule`.
+`CoreController` — центральный компонент ядра. Он предоставляет реестр общих компонентов персонажа и управляет регистрацией, инициализацией, приостановкой и уничтожением подключённых `CoreModule`.
 
 **Исходный файл:** [`Assets/Scripts/Core/CoreController.cs`](Assets/Scripts/Core/CoreController.cs)  
 **Namespace:** `Core`  
 **Тип:** `public class CoreController : MonoBehaviour`  
-**Зависимости:** `Rigidbody` на том же GameObject либо назначенная ссылка в Inspector.
+**Зависимости:** обязательные Unity-компоненты для запуска самого `CoreController` отсутствуют.
 
 #### Назначение и ответственность
 
-- Предоставляет физическое тело через `CoreRigidbody`.
-- Раздельно хранит зарегистрированные и успешно инициализированные модули.
+- Хранит зарегистрированные компоненты персонажа и предоставляет типизированный доступ к ним.
+- Раздельно хранит зарегистрированные и успешно инициализированные `CoreModule`.
 - Управляет жизненным циклом модулей, не реализуя их игровую логику.
-- Приостанавливает и восстанавливает компоненты без повторной инициализации.
-- Обеспечивает безопасное удаление и уничтожение модулей, включая операции из пользовательских callback-ов.
+- Приостанавливает и восстанавливает модули без повторной инициализации.
+
+Реестр компонентов и реестр `CoreModule` — независимые механизмы. Компоненты не проходят lifecycle-инициализацию и не должны наследоваться от `CoreModule`. `CoreController` не выполняет автоматический поиск всех компонентов персонажа: необходимые ссылки задаются через Inspector или регистрируются во время выполнения.
 
 #### Жизненный цикл
 
@@ -58,76 +59,159 @@ GameModules
 | Состояние | Значение |
 |---|---|
 | `Uninitialized` | Первая активация ядра ещё не произошла. |
-| `Running` | Ядро работает; Add/Remove-запросы разрешены. |
-| `Suspended` | Ядро временно выключено; регистрация и успешная инициализация сохранены. |
-| `Destroying` | Началось окончательное уничтожение; публичные операции запрещены. |
+| `Running` | Ядро работает; Add/Remove-запросы для `CoreModule` разрешены. |
+| `Suspended` | Ядро временно выключено; регистрация и успешная инициализация модулей сохранены. |
+| `Destroying` | Началось окончательное уничтожение; новые публичные операции запрещены. |
 
-1. В `Awake()` контроллер получает или проверяет `Rigidbody`. Инициализация модулей здесь не запускается.
-2. При первом `OnEnable()` контроллер переходит из `Uninitialized` в `Running` и выполняет начальную инициализацию списка.
+1. В `Awake()` контроллер переносит ранее сериализованную ссылку `Rigidbody` в новый реестр и очищает его от null-, destroyed- и повторных ссылок. Наличие `Rigidbody` больше не является условием запуска ядра.
+2. При первом `OnEnable()` контроллер переходит из `Uninitialized` в `Running` и выполняет начальную инициализацию списка `CoreModule`.
 3. При `OnDisable()` контроллер переходит в `Suspended`. Сначала сохраняется фактическое значение `module.enabled` для каждого зарегистрированного модуля, затем модули блокируются со стороны ядра. `InitializeCoreModule()` и `DeinitializeCoreModule()` не вызываются.
 4. При повторном `OnEnable()` ядро снимает блокировку и восстанавливает сохранённые значения `enabled`. Уже инициализированные модули повторно не инициализируются.
 5. При `OnDestroy()` контроллер переходит в `Destroying`, запрещает новые публичные запросы и деинициализирует каждый успешно инициализированный модуль не более одного раза.
 
-Обычное выключение отдельного `CoreModule` не удаляет его из коллекций и не завершает его инициализацию. Деактивация родительского GameObject также приводит к lifecycle-переходу ядра: контроллер рассматривает `OnDisable()` как временную приостановку, а последующий `OnEnable()` — как восстановление.
-
-Если обязательный `Rigidbody` не найден, контроллер выводит ошибку и отключает себя. При повторном включении он повторяет проверку.
+Реестр компонентов не меняет содержимое при переходах `Running` / `Suspended`. Уничтоженные ссылки удаляются при следующем обращении к реестру или его API.
 
 #### Public API
 
-##### `CoreRigidbody`
+##### `CoreComponents`
 
-**Тип:** `Rigidbody`. Доступ только для чтения. Возвращает назначенное или найденное на том же GameObject физическое тело. Может быть `null`, если компонент отсутствует.
+**Тип:** `IReadOnlyList<Component>`. Живое read-only-представление зарегистрированных компонентов в порядке регистрации. При каждом обращении к свойству реестр очищается от null-, destroyed- и повторных ссылок. Обёртка не позволяет изменять внутренний список через cast.
 
-```csharp
-Rigidbody body = core.CoreRigidbody;
-if (body)
+~~~csharp
+foreach (Component component in core.CoreComponents)
+    Debug.Log(component.name);
+~~~
+
+Компоненты регистрируются явно. Например, чтобы сделать физическое тело доступным CoreModules, добавьте его в список `Core Components` в Inspector либо вызовите `RegisterCoreComponent()`.
+
+##### `RegisterCoreComponent(Component component)`
+
+**Сигнатура:** `public bool RegisterCoreComponent(Component component)`. Регистрирует экземпляр Unity-компонента как общую зависимость персонажа.
+
+**Параметры:** живой экземпляр `Component`. Null- и destroyed-ссылки не принимаются.
+
+**Возвращает:** `true`, если компонент зарегистрирован; иначе `false`. Регистрация разрешена до первого запуска, во время работы и приостановки контроллера. Один и тот же экземпляр нельзя добавить повторно, но разные экземпляры одного типа разрешены.
+
+**Пример 1 — регистрация во время выполнения:**
+
+~~~csharp
+Rigidbody body = GetComponent<Rigidbody>();
+
+if (!core.RegisterCoreComponent(body))
+    Debug.LogWarning("Rigidbody не удалось зарегистрировать.");
+~~~
+
+**Пример 2 — регистрация нескольких компонентов одного типа:**
+
+~~~csharp
+foreach (Rigidbody body in GetComponents<Rigidbody>())
+    core.RegisterCoreComponent(body);
+~~~
+
+##### `UnregisterCoreComponent(Component component)`
+
+**Сигнатура:** `public bool UnregisterCoreComponent(Component component)`. Удаляет экземпляр компонента из реестра, не уничтожая сам Unity-компонент.
+
+**Параметры:** зарегистрированный живой экземпляр `Component`.
+
+**Возвращает:** `true`, если компонент удалён; иначе `false`.
+
+**Пример 1 — удалить компонент:**
+
+~~~csharp
+if (!core.UnregisterCoreComponent(body))
+    Debug.LogWarning("Rigidbody не был зарегистрирован.");
+~~~
+
+**Пример 2 — удалить несколько компонентов одного типа:**
+
+~~~csharp
+foreach (Collider collider in core.GetCoreComponents<Collider>())
+    core.UnregisterCoreComponent(collider);
+~~~
+
+##### `TryGetCoreComponent<T>(out T component)`
+
+**Сигнатура:** `public bool TryGetCoreComponent<T>(out T component) where T : Component`. Ищет первый зарегистрированный компонент, совместимый с типом `T`. Учитывается наследование.
+
+**Возвращает:** `true` и найденную ссылку; иначе — `false` и `null`. Если совпадений несколько, возвращается первый в порядке регистрации.
+
+**Пример 1 — получение Rigidbody:**
+
+~~~csharp
+if (core.TryGetCoreComponent<Rigidbody>(out var body))
     body.AddForce(Vector3.up * 5f, ForceMode.Impulse);
-```
+~~~
+
+**Пример 2 — необязательная зависимость:**
+
+~~~csharp
+if (core.TryGetCoreComponent<Animator>(out var animator))
+    animator.SetTrigger("Spawn");
+~~~
+
+##### `GetCoreComponents<T>()`
+
+**Сигнатура:** `public IReadOnlyList<T> GetCoreComponents<T>() where T : Component`. Возвращает все зарегистрированные компоненты, совместимые с типом `T`, в порядке регистрации.
+
+**Возвращает:** read-only-снимок результатов. Изменение реестра после вызова не меняет уже возвращённый список.
+
+**Пример 1 — получение всех Rigidbody:**
+
+~~~csharp
+IReadOnlyList<Rigidbody> bodies = core.GetCoreComponents<Rigidbody>();
+
+foreach (Rigidbody body in bodies)
+    Debug.Log(body.mass);
+~~~
+
+**Пример 2 — получение всех Collider:**
+
+~~~csharp
+IReadOnlyList<Collider> colliders = core.GetCoreComponents<Collider>();
+Debug.Log($"Registered colliders: {colliders.Count}");
+~~~
 
 ##### `CoreModules`
 
 **Тип:** `IReadOnlyCollection<CoreModule>`. Живое read-only-представление всех зарегистрированных модулей. Наличие модуля в этой коллекции не означает, что его инициализация завершилась успешно.
 
-```csharp
+~~~csharp
 foreach (CoreModule module in core.CoreModules)
     Debug.Log(module.name);
-```
+~~~
 
-Изменения списка, выполненные контроллером, видны через ранее полученное представление. В отличие от простого приведения внутреннего List к `IReadOnlyCollection`, возвращаемый wrapper не позволяет изменять исходный список через cast. Это не снимок: не изменяйте коллекцию во время её обхода; для итерации, в которой могут возникать операции с реестром, предварительно создайте копию.
+Изменения списка, выполненные контроллером, видны через ранее полученное представление. Это не снимок: не изменяйте коллекцию во время её обхода; для итерации, в которой могут возникать операции с реестром, предварительно создайте копию.
 
 ##### `InitializedCoreModules`
 
 **Тип:** `IReadOnlyCollection<CoreModule>`. Живое read-only-представление зарегистрированных модулей, для которых `InitializeCoreModule()` завершился с результатом `true`.
 
-```csharp
+~~~csharp
 foreach (CoreModule module in core.InitializedCoreModules)
     Debug.Log($"Initialized: {module.name}");
-```
+~~~
 
-Выключенный через `module.enabled = false` модуль остаётся в этой коллекции. Регистрация, успешная инициализация и активность Unity-компонента учитываются раздельно.
+Выключенный через `module.enabled = false` модуль остаётся в этой коллекции.
 
 ##### `AddCoreModule(CoreModule coreModule)`
 
-```csharp
-public bool AddCoreModule(CoreModule coreModule)
-```
+**Сигнатура:** `public bool AddCoreModule(CoreModule coreModule)`. Запрашивает регистрацию модуля.
 
-Запрашивает регистрацию модуля.
+**Параметры:** экземпляр `CoreModule`; null/destroyed-ссылки не принимаются.
 
-**Параметры:** `coreModule` — экземпляр `CoreModule`. Null/destroyed-ссылки не принимаются.
+**Возвращает:** `true`, если запрос принят; `false`, если отклонён. `true` не гарантирует успешную инициализацию или немедленное изменение коллекции: запрос может быть отложен до конца текущей синхронизации.
 
-**Возвращает:** `true`, если запрос принят; `false`, если он отклонён. `true` не гарантирует успешную инициализацию или немедленное изменение коллекции: запрос может быть отложен до конца текущей синхронизации.
+**Пример 1 — добавить модуль:**
 
-**Пример:**
-
-```csharp
+~~~csharp
 if (!core.AddCoreModule(coreCheckGround))
     Debug.LogWarning("Запрос на добавление CoreCheckGround отклонён.");
-```
+~~~
 
-**Пример с проверкой результата инициализации:**
+**Пример 2 — проверить успешную инициализацию:**
 
-```csharp
+~~~csharp
 bool accepted = core.AddCoreModule(coreActionsController);
 bool initialized = false;
 
@@ -142,42 +226,48 @@ if (accepted)
         }
     }
 }
-```
+~~~
 
-Вызов разрешён только в состоянии `Running`. Уже зарегистрированный модуль и повторный ожидающий запрос на добавление отклоняются. Если `InitializeCoreModule()` возвращает `false` или выбрасывает исключение, модуль удаляется из реестра, а `DeinitializeCoreModule()` не вызывается: частичную очистку должна выполнить сама реализация `InitializeCoreModule()`.
+Вызов разрешён только в состоянии `Running`. Если `InitializeCoreModule()` возвращает `false` или выбрасывает исключение, модуль удаляется из реестра; частичную очистку выполняет сама реализация метода инициализации.
 
 ##### `RemoveCoreModule(CoreModule coreModule)`
 
-```csharp
-public bool RemoveCoreModule(CoreModule coreModule)
-```
+**Сигнатура:** `public bool RemoveCoreModule(CoreModule coreModule)`. Запрашивает удаление зарегистрированного модуля.
 
-Запрашивает удаление зарегистрированного модуля.
+**Параметры:** модуль, который требуется отключить от ядра.
 
-**Параметры:** `coreModule` — модуль, который требуется отключить от ядра.
+**Возвращает:** `true`, если запрос принят; `false`, если отклонён. При отложенном удалении `true` означает только принятие запроса.
 
-**Возвращает:** `true`, если запрос принят; `false`, если запрос отклонён. При отложенном удалении `true` означает только принятие запроса.
+**Пример 1 — удалить модуль:**
 
-**Пример:**
-
-```csharp
+~~~csharp
 if (!core.RemoveCoreModule(coreCheckGround))
     Debug.LogWarning("Запрос удаления CoreCheckGround отклонён.");
-```
+~~~
+
+**Пример 2 — удалить модуль при завершении пользовательской системы:**
+
+~~~csharp
+private void OnDisable()
+{
+    if (core && coreCheckGround)
+        core.RemoveCoreModule(coreCheckGround);
+}
+~~~
 
 Вызов разрешён только в состоянии `Running`. Метод не уничтожает Unity-компонент и не вызывает `Destroy()`. Успешно инициализированный модуль при обработке запроса проходит `DeinitializeCoreModule()`.
 
 #### Поведение и ограничения
 
-- Запросы Add/Remove, поступающие во время синхронизации, помещаются в типизированную FIFO-очередь. Обработка не прерывается после первой операции.
-- Если контроллер перешёл в `Suspended` до обработки отложенного публичного запроса, этот запрос отменяется. Внутреннее уведомление об уничтожении обрабатывается и в приостановленном состоянии.
-- Исключения из `InitializeCoreModule()` и `DeinitializeCoreModule()` логируются. Ошибка одного модуля не прерывает обработку остальных.
-- Повторный вход в lifecycle-переход не продолжает устаревший проход: контроллер проверяет версию перехода после пользовательских callback-ов.
-- `OnValidate()` предупреждает о null/Missing-ссылках и повторяющихся ссылках. Runtime-синхронизация дополнительно очищает список от таких записей.
-- Производные модули не должны скрывать Unity-callback-и `OnEnable()`, `OnDisable()` и `OnDestroy()` базового `CoreModule`. Для пользовательской логики активности предназначены `OnCoreModuleEnabled()` и `OnCoreModuleDisabled()`.
+- Уникальность компонентов определяется по идентичности экземпляра (`ReferenceEquals`), а не по типу. Два разных `Rigidbody` допустимы, повторная регистрация одного экземпляра — нет.
+- `TryGetCoreComponent<T>()` возвращает первый подходящий экземпляр; для получения всех совпадений используйте `GetCoreComponents<T>()`.
+- Реестр не выполняет автоматический поиск компонентов на GameObject и не ограничивает регистрацию компонентами того же GameObject.
+- Уничтоженные Unity-компоненты удаляются при следующем обращении к реестру или его API. `CoreComponents` предоставляет живое read-only-представление, а `GetCoreComponents<T>()` возвращает отдельный снимок.
+- Старое сериализованное поле `Rigidbody` переносится в реестр при `Awake()` для совместимости с существующими сценами и префабами.
+- Add/Remove-запросы для `CoreModule`, поступающие во время синхронизации, помещаются в типизированную FIFO-очередь. Исключения из методов жизненного цикла логируются; ошибка одного модуля не прерывает обработку остальных.
+- `OnValidate()` предупреждает о null/Missing-ссылках и повторяющихся ссылках в обеих коллекциях; runtime-синхронизация дополнительно очищает некорректные записи.
 
-**Tags:** `#core #controller #module-lifecycle`
-
+**Tags:** `#core #controller #component-registry #module-lifecycle`
 
 ### ICoreModule
 
@@ -274,8 +364,11 @@ public sealed class ExampleCoreModule : CoreModule
 
     public override bool InitializeCoreModule(CoreController coreController)
     {
-        if (!coreController || !coreController.CoreRigidbody)
+        if (!coreController ||
+            !coreController.TryGetCoreComponent<Rigidbody>(out var rigidbody))
+        {
             return false;
+        }
 
         _coreController = coreController;
         return true;
@@ -395,12 +488,12 @@ _coreRigidbody.position +
     Vector3.up * (groundCheckRadius + groundCheckVerticalOffset)
 ```
 
-Триггеры игнорируются (`QueryTriggerInteraction.Ignore`). Если Rigidbody после инициализации потерян, модуль логирует ошибку и запрашивает удаление у CoreController.
+Триггеры игнорируются (`QueryTriggerInteraction.Ignore`). При инициализации модуль получает первый зарегистрированный `Rigidbody` через `TryGetCoreComponent<Rigidbody>()`. Если после инициализации ссылка на физическое тело потеряна, модуль логирует ошибку и запрашивает удаление у CoreController.
 
 #### Public API
 
 - `bool IsGrounded { get; private set; }` — результат последней проверки; до первого FixedUpdate после инициализации значение по умолчанию `false`.
-- `InitializeCoreModule(CoreController coreController)` — проверяет ненулевую маску, CoreController и его Rigidbody; возвращает `false`, если обязательная зависимость отсутствует.
+- `InitializeCoreModule(CoreController coreController)` — проверяет ненулевую маску, CoreController и наличие зарегистрированного `Rigidbody`; возвращает `false`, если обязательная зависимость отсутствует.
 - `DeinitializeCoreModule()` — очищает ссылки на Rigidbody и CoreController и сбрасывает внутренний флаг инициализации.
 
 Методы жизненного цикла обычно вызывает ядро, а не пользовательский код напрямую.
