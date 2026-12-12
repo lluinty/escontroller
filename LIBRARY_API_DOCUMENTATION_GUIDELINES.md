@@ -274,7 +274,7 @@ GameModules/
 ### CoreController
 - **Исходный файл:** `Assets/Scripts/Core/CoreController.cs`
 - **Назначение:** общие зависимости и управление жизненным циклом подключённых `CoreModule`.
-- **Публичные члены:** `CoreRigidbody`, `CoreModules`, `InitializedCoreModules`, `AddCoreModule(CoreModule)`, `RemoveCoreModule(CoreModule)`.
+- **Публичные члены:** `CoreComponents`, `RegisterCoreComponent(Component)`, `UnregisterCoreComponent(Component)`, `TryGetCoreComponent<T>(out T)`, `GetCoreComponents<T>()`, `CoreModules`, `InitializedCoreModules`, `AddCoreModule(CoreModule)`, `RemoveCoreModule(CoreModule)`.
 
 ### ICoreModule
 - **Исходный файл:** `Assets/Scripts/Core/ICoreModule.cs`
