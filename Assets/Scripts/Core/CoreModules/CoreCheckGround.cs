@@ -36,7 +36,7 @@ namespace Core.CoreModules
             else
             {
                 Debug.LogError(
-                    $" {this} was initialized but lost access to the required Rigidbody.".TrimStart(),
+                    $"{this} was initialized but lost access to the required Rigidbody.",
                     this);
 
                 if (_coreController)
