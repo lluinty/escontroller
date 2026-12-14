@@ -5,7 +5,6 @@ namespace Core.CoreModules
 {
     public class CoreActionsPermissionsController : CoreModule
     {
-        private bool _isCoreModuleInitialized;
         private readonly Dictionary<ActionId, HashSet<string>> _blockers =
             new Dictionary<ActionId, HashSet<string>>();
 
@@ -21,7 +20,7 @@ namespace Core.CoreModules
 
         public void BlockAction(ActionId action, string blockerId)
         {
-            if (!_isCoreModuleInitialized)
+            if (!IsCoreModuleInitialized)
             {
                 Debug.LogWarning($"{this} is not initialized, cannot block action {action}.", this);
                 return;
@@ -50,7 +49,7 @@ namespace Core.CoreModules
 
         public void UnblockAction(ActionId action, string blockerId)
         {
-            if (!_isCoreModuleInitialized)
+            if (!IsCoreModuleInitialized)
             {
                 Debug.LogWarning($"{this} is not initialized, cannot unblock action {action}.", this);
                 return;
@@ -98,13 +97,11 @@ namespace Core.CoreModules
                 return false;
             }
 
-            _isCoreModuleInitialized = true;
             return true;
         }
 
         public override void DeinitializeCoreModule()
         {
-            _isCoreModuleInitialized = false;
         }
 
         #endregion
