@@ -5,7 +5,6 @@ namespace Core.CoreModules
 {
     public class CoreActionsController : CoreModule
     {
-        private bool _isCoreModuleInitialized;
 
         private readonly Dictionary<ActionId, HashSet<string>> _actionOwners =
             new Dictionary<ActionId, HashSet<string>>();
@@ -16,7 +15,7 @@ namespace Core.CoreModules
 
         public void AddAction(ActionId actionId, string authorId)
         {
-            if (!_isCoreModuleInitialized)
+            if (!IsCoreModuleInitialized)
             {
                 Debug.LogWarning(
                     $"Tried to add action using non-initialized {this}. ActionID: {actionId}, AuthorID: {authorId}",
@@ -47,7 +46,7 @@ namespace Core.CoreModules
 
         public void RemoveAction(ActionId actionId, string authorId)
         {
-            if (!_isCoreModuleInitialized)
+            if (!IsCoreModuleInitialized)
             {
                 Debug.LogWarning(
                     $"Tried to remove action using non-initialized {this}. ActionID: {actionId}, AuthorID: {authorId}",
@@ -99,13 +98,11 @@ namespace Core.CoreModules
                 return false;
             }
 
-            _isCoreModuleInitialized = true;
             return true;
         }
 
         public override void DeinitializeCoreModule()
         {
-            _isCoreModuleInitialized = false;
         }
 
         #endregion
