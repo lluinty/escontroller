@@ -11,10 +11,6 @@ namespace Core
     {
         [SerializeField] private List<CoreModule> coreModules = new List<CoreModule>();
         [SerializeField] private List<Component> coreComponents = new List<Component>();
-        // Preserves Rigidbody references serialized by earlier CoreController versions.
-        [FormerlySerializedAs("coreRigidbody")]
-        [FormerlySerializedAs("rigidbody")]
-        [SerializeField, HideInInspector] private Rigidbody legacyCoreRigidbody;
 
         private readonly List<CoreModule> _initializedCoreModules = new List<CoreModule>();
         private ReadOnlyCollection<CoreModule> _coreModulesView;
@@ -77,7 +73,6 @@ namespace Core
 
         private void Awake()
         {
-            MigrateLegacyCoreRigidbody();
             SanitizeRegisteredCoreComponents();
         }
 
@@ -304,19 +299,6 @@ namespace Core
 
             coreComponents = new List<Component>();
             _coreComponentsView = null;
-        }
-
-        private void MigrateLegacyCoreRigidbody()
-        {
-            EnsureCoreComponentsCollection();
-
-            if (!legacyCoreRigidbody)
-                return;
-
-            if (!ContainsCoreComponentReference(coreComponents, legacyCoreRigidbody))
-                coreComponents.Add(legacyCoreRigidbody);
-
-            legacyCoreRigidbody = null;
         }
 
         private void SanitizeRegisteredCoreComponents()
