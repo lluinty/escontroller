@@ -18,6 +18,7 @@ namespace Core
         private bool _coreModuleHooksActive;
 
         internal bool IsBlockedByCoreController => _isBlockedByCoreController;
+        protected bool IsCoreModuleInitialized => _isCoreModuleInitialized;
 
         public abstract bool InitializeCoreModule(CoreController coreController);
         public abstract void DeinitializeCoreModule();
