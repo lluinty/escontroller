@@ -19,6 +19,7 @@ namespace Core
 
         internal bool IsBlockedByCoreController => _isBlockedByCoreController;
         protected bool IsCoreModuleInitialized => _isCoreModuleInitialized;
+        protected CoreController AttachedCoreController => _coreController;
 
         public abstract bool InitializeCoreModule(CoreController coreController);
         public abstract void DeinitializeCoreModule();
