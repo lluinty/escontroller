@@ -6,8 +6,6 @@ namespace Core.CoreModules
     {
         #region Variables
 
-        private bool _isCoreModuleInitialized;
-        private CoreController _coreController;
         private Rigidbody _coreRigidbody;
 
         [SerializeField] private float groundCheckRadius;
@@ -19,7 +17,7 @@ namespace Core.CoreModules
 
         private void FixedUpdate()
         {
-            if (!_isCoreModuleInitialized)
+            if (!IsCoreModuleInitialized)
                 return;
 
             if (_coreRigidbody)
@@ -39,8 +37,8 @@ namespace Core.CoreModules
                     $"{this} was initialized but lost access to the required Rigidbody.",
                     this);
 
-                if (_coreController)
-                    _coreController.RemoveCoreModule(this);
+                if (AttachedCoreController)
+                    AttachedCoreController.RemoveCoreModule(this);
             }
         }
 
@@ -70,17 +68,13 @@ namespace Core.CoreModules
                 return false;
             }
 
-            _coreController = coreController;
             _coreRigidbody = coreRigidbody;
-            _isCoreModuleInitialized = true;
             return true;
         }
 
         public override void DeinitializeCoreModule()
         {
             _coreRigidbody = null;
-            _coreController = null;
-            _isCoreModuleInitialized = false;
             IsGrounded = false;
         }
 
